@@ -171,6 +171,7 @@ def test_update_asset_stores_changes(
             "condition": "Fair",
             "notes": "RAM upgraded after issue",
             "purchase_cost": "72000.50",
+            "change_reason": "Invoice re-checked; screen scratched in transit",
             "specifications": {
                 "processor": "Intel Core i7",
                 "ram": "32 GB",
@@ -291,7 +292,7 @@ def test_clearing_purchase_date_clears_warranty_expiry(
     cleared = client.put(
         f"/api/assets/{available_asset.id}",
         headers=auth_headers,
-        json={"purchase_date": None},
+        json={"purchase_date": None, "change_reason": "Purchase date was entered on the wrong asset"},
     )
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["warranty_expiry_date"] is None
@@ -468,7 +469,7 @@ def test_delete_asset_removes_its_history(
     db.commit()
     try:
         apply_pending_schema(engine)
-        response = client.delete(f"/api/assets/{available_asset.id}", headers=auth_headers)
+        response = client.delete(f"/api/assets/{available_asset.id}?reason=Added%20by%20mistake", headers=auth_headers)
         assert response.status_code == 204, response.text
         db.expire_all()
         assert db.get(Asset, available_asset.id) is None
@@ -487,7 +488,7 @@ def test_delete_asset_removes_its_history(
 def test_delete_assigned_asset_is_rejected(
     client: TestClient, auth_headers: dict, assigned_asset: Asset
 ):
-    response = client.delete(f"/api/assets/{assigned_asset.id}", headers=auth_headers)
+    response = client.delete(f"/api/assets/{assigned_asset.id}?reason=Added%20by%20mistake", headers=auth_headers)
     assert response.status_code == 400
     assert "Use Dump to retire it" in response.json()["detail"]
 
@@ -509,7 +510,7 @@ def test_asset_with_lifecycle_history_cannot_be_deleted(
     )
     assert returned.status_code == 201, returned.text
 
-    response = client.delete(f"/api/assets/{available_asset.id}", headers=auth_headers)
+    response = client.delete(f"/api/assets/{available_asset.id}?reason=Added%20by%20mistake", headers=auth_headers)
     assert response.status_code == 400
     assert "Use Dump to retire it" in response.json()["detail"]
     db.expire_all()
@@ -534,7 +535,7 @@ def test_dumped_or_cancelled_repair_asset_cannot_be_deleted(
     )
     assert cancelled.status_code == 200, cancelled.text
 
-    response = client.delete(f"/api/assets/{available_asset.id}", headers=auth_headers)
+    response = client.delete(f"/api/assets/{available_asset.id}?reason=Added%20by%20mistake", headers=auth_headers)
     assert response.status_code == 400
 
 

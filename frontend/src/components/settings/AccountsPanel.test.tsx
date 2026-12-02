@@ -90,8 +90,25 @@ describe('AccountsPanel confirmations', () => {
     await waitFor(() =>
       expect(mockedApi).toHaveBeenCalledWith('/api/users/2', {
         method: 'PUT',
-        body: JSON.stringify({ is_active: true, role: 'Admin' }),
+        body: JSON.stringify({ is_active: true, role: 'Admin', department: null, designation: null }),
       }),
     );
+  });
+
+  it('has no quick-set buttons; a department fills in its access', async () => {
+    const user = userEvent.setup();
+    render(<AccountsPanel />);
+
+    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    expect(screen.queryByText('Quick set:')).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Accounts' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'HR' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Operations' })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Department' }), 'Accounts');
+    const row = screen.getByRole('cell', { name: /^AI spend/ }).closest('tr') as HTMLElement;
+    expect(within(row).getByRole('combobox')).toHaveValue('read');
+    const invoices = screen.getByRole('cell', { name: /^Invoice import/ }).closest('tr') as HTMLElement;
+    expect(within(invoices).getByRole('combobox')).toHaveValue('write');
   });
 });

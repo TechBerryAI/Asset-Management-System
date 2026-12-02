@@ -11,6 +11,9 @@ import StatusBadge from '../components/StatusBadge';
 import { matchesSearch } from '../search';
 import { useSilentRefresh } from '../refresh/useSilentRefresh';
 import type { AssetListItem, Repair, Vendor } from '../types';
+import { ConditionCheckField, saveCondition, type ConditionDraft } from '../components/ConditionCheck';
+import { EmailHistory, EmailVendorDialog } from '../components/VendorEmail';
+import type { OutboxEmail } from '../types';
 import ModuleLink from '../components/ModuleLink';
 import { useNotice } from '../notice/NoticeContext';
 import AccessoryFields from '../components/AccessoryFields';
@@ -33,6 +36,24 @@ export default function Repairs() {
   const [assetId, setAssetId] = useState('');
   const [repairVendor, setRepairVendor] = useState('');
   const [editVendor, setEditVendor] = useState('');
+  // Condition checks for sending to repair and for receiving back.
+  const [dispatchCheck, setDispatchCheck] = useState<ConditionDraft | null>(null);
+  const [receivedCheck, setReceivedCheck] = useState<ConditionDraft | null>(null);
+  // Vendor email (plan item 3): which repair is being emailed, and whose history is open.
+  const [emailRepairId, setEmailRepairId] = useState<number | null>(null);
+  const [historyRepair, setHistoryRepair] = useState<Repair | null>(null);
+  const [history, setHistory] = useState<OutboxEmail[] | null>(null);
+
+  async function openHistory(repair: Repair) {
+    setHistoryRepair(repair);
+    setHistory(null);
+    try {
+      setHistory(await api<OutboxEmail[]>(`/api/repairs/${repair.id}/emails`));
+    } catch (err) {
+      setHistory([]);
+      setError(err instanceof Error ? err.message : 'Could not load emails');
+    }
+  }
 
   async function load() {
     const [repairs, allAssets, allVendors] = await Promise.all([
@@ -79,6 +100,7 @@ export default function Repairs() {
     const fd = new FormData(e.currentTarget);
     setError('');
     try {
+      const inspection = await saveCondition(dispatchCheck, { assetId: Number(fd.get('asset_id')), stage: 'REPAIR_DISPATCH' });
       const created = await api<Repair>('/api/repairs', {
         method: 'POST',
         body: JSON.stringify({
@@ -88,10 +110,12 @@ export default function Repairs() {
           repair_vendor: fd.get('repair_vendor') || null,
           repair_cost: fd.get('repair_cost') ? Number(fd.get('repair_cost')) : null,
           remarks: fd.get('remarks') || null,
+          inspection_id: inspection?.id ?? null,
         }),
       });
       setShowForm(false);
       setAssetId('');
+      setDispatchCheck(null);
       setRepairVendor('');
       await load();
       notify(`${created.asset_code} sent for repair.`);
@@ -159,6 +183,7 @@ export default function Repairs() {
   }
 
   function closeModals() {
+    setReceivedCheck(null);
     setCompleteId(null);
     setCancelId(null);
     setModalError('');
@@ -170,6 +195,7 @@ export default function Repairs() {
     const fd = new FormData(e.currentTarget);
     setModalError('');
     try {
+      const inspection = await saveCondition(receivedCheck, { assetId: completing.asset_id, stage: 'REPAIR_RECEIVED' });
       await api(`/api/repairs/${completing.id}/complete`, {
         method: 'POST',
         body: JSON.stringify({
@@ -177,6 +203,7 @@ export default function Repairs() {
           repair_cost: fd.get('repair_cost') ? Number(fd.get('repair_cost')) : null,
           restore_to_employee: restoreChoice(fd, completing),
           remarks: fd.get('remarks') || null,
+          inspection_id: inspection?.id ?? null,
           ...(restoreChoice(fd, completing) === false
             ? {
                 accessories: accessoriesFromForm(fd, completing.issued_accessories ?? null),
@@ -246,7 +273,10 @@ export default function Repairs() {
               value={assetId}
               placeholder="Select…"
               options={assets.map((a) => ({ value: String(a.id), label: assetSelectLabel(a) }))}
-              onChange={setAssetId}
+              onChange={(value) => {
+                setAssetId(value);
+                setDispatchCheck(null);
+              }}
             />
           </label>
           <label>
@@ -271,6 +301,12 @@ export default function Repairs() {
             Cost
             <input name="repair_cost" type="number" step="0.01" min="0" />
           </label>
+          <ConditionCheckField
+            assetId={assetId ? Number(assetId) : null}
+            stage="REPAIR_DISPATCH"
+            value={dispatchCheck}
+            onChange={setDispatchCheck}
+          />
           <div className="form-actions full">
             <button className="btn primary" type="submit">
               Create repair
@@ -333,6 +369,14 @@ export default function Repairs() {
                         </button>
                       ) : null}
                       {canEdit && r.status === 'In Progress' ? (
+                        <button type="button" className="btn" onClick={() => setEmailRepairId(r.id)}>
+                          Email vendor
+                        </button>
+                      ) : null}
+                      <button type="button" className="btn" onClick={() => void openHistory(r)}>
+                        Emails
+                      </button>
+                      {canEdit && r.status === 'In Progress' ? (
                         <>
                           <button type="button" className="btn" onClick={() => openComplete(r.id)}>
                             Complete
@@ -354,6 +398,31 @@ export default function Repairs() {
         </div>
       </section>
 
+      {emailRepairId != null ? (
+        <EmailVendorDialog
+          repairId={emailRepairId}
+          vendors={vendors}
+          onClose={() => setEmailRepairId(null)}
+          onSent={() => setEmailRepairId(null)}
+        />
+      ) : null}
+      {historyRepair != null ? (
+        <div className="modal-backdrop" onClick={() => setHistoryRepair(null)}>
+          <div className="modal email-modal" role="dialog" aria-modal="true" aria-label="Repair emails" onClick={(e) => e.stopPropagation()}>
+            <h3>Emails · {historyRepair.asset_code}</h3>
+            {history === null ? (
+              <p className="muted">Loading…</p>
+            ) : (
+              <EmailHistory emails={history} canAct={canEdit} onChanged={() => void openHistory(historyRepair)} />
+            )}
+            <div className="form-actions">
+              <button type="button" className="btn" onClick={() => setHistoryRepair(null)} autoFocus>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {editRepair != null ? (
         <div className="modal-backdrop" onClick={() => setEditRepair(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -436,6 +505,12 @@ export default function Repairs() {
                 Remarks
                 <textarea name="remarks" rows={2} />
               </label>
+              <ConditionCheckField
+                assetId={completing.asset_id}
+                stage="REPAIR_RECEIVED"
+                value={receivedCheck}
+                onChange={setReceivedCheck}
+              />
               <div className="form-actions">
                 <button type="button" className="btn" onClick={closeModals}>
                   Close

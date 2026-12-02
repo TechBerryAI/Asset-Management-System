@@ -13,7 +13,75 @@ MODULES = (
     "returns",
     "reports",
     "software",
+    "audit",
+    "ai_spend",
+    "approvals",
+    "tickets",
+    "invoices",
 )
+
+# Modules that only show information. Write access is never granted to them, so a
+# "view only" account cannot be given more by mistake.
+READ_ONLY_MODULES = frozenset({"audit", "ai_spend"})
+
+# Departments an account can belong to. A department decides the starting access to
+# each module and which approval chain / approver pool the account belongs to.
+DEPARTMENTS = ("Accounts", "HR", "Operations", "IT Admin")
+
+DEPARTMENT_ACCESS: dict[str, dict[str, str]] = {
+    # The IT team: every module, except the two that only show information.
+    "IT Admin": {
+        "dashboard": "write",
+        "assets": "write",
+        "invoices": "write",
+        "software": "write",
+        "ai_spend": "read",
+        "assignments": "write",
+        "returns": "write",
+        "repairs": "write",
+        "tickets": "write",
+        "employees": "write",
+        "vendors": "write",
+        "approvals": "write",
+        "reports": "write",
+        "audit": "read",
+    },
+    # Finance: sees spending and invoices, raises and decides approvals, never edits stock.
+    "Accounts": {
+        "dashboard": "read",
+        "assets": "read",
+        "invoices": "write",
+        "software": "read",
+        "ai_spend": "read",
+        "vendors": "read",
+        "approvals": "write",
+        "reports": "read",
+    },
+    # People team: looks after employees and who holds what.
+    "HR": {
+        "dashboard": "read",
+        "employees": "write",
+        "assets": "read",
+        "assignments": "read",
+        "returns": "read",
+        "approvals": "write",
+    },
+    # Day-to-day running of assets, from buying to repair.
+    "Operations": {
+        "dashboard": "read",
+        "assets": "write",
+        "invoices": "write",
+        "software": "write",
+        "assignments": "write",
+        "returns": "write",
+        "repairs": "write",
+        "tickets": "write",
+        "employees": "read",
+        "vendors": "write",
+        "approvals": "write",
+        "reports": "read",
+    },
+}
 
 ACCESS_LEVELS = ("read", "write")
 READ_LEVELS = frozenset({"read", "write", "both"})
@@ -46,6 +114,21 @@ def can_write(user: Any, module: str) -> bool:
     return _level(user, module) in WRITE_LEVELS
 
 
+def normalize_department(value: str | None) -> str | None:
+    """Return the canonical department name, or None for no department."""
+    text = (value or "").strip()
+    if not text:
+        return None
+    for name in DEPARTMENTS:
+        if name.lower() == text.lower():
+            return name
+    raise ValueError("Department must be Accounts, HR, Operations or IT Admin")
+
+
+def department_permissions(department: str | None) -> dict[str, str]:
+    return dict(DEPARTMENT_ACCESS.get(department or "", {}))
+
+
 def normalize_permissions(raw: dict[str, str] | None) -> dict[str, str]:
     if not raw:
         return {}
@@ -60,5 +143,7 @@ def normalize_permissions(raw: dict[str, str] | None) -> dict[str, str]:
             level = "write"
         if level not in ACCESS_LEVELS:
             raise ValueError(f"Invalid access for {module}")
+        if module in READ_ONLY_MODULES:
+            level = "read"
         cleaned[module] = level
     return cleaned

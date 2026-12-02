@@ -113,6 +113,8 @@ SUBSCRIPTION_FIELDS = (
     "contract_reference",
     "purchase_order_reference",
     "notes",
+    "cost_owner_department",
+    "onboarded_on",
     "created_at",
     "updated_at",
 )

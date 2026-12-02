@@ -50,6 +50,7 @@ export default function Assets() {
   const [assetTypeId, setAssetTypeId] = useState('');
   const [error, setError] = useState('');
   const [pendingDelete, setPendingDelete] = useState<AssetListItem | null>(null);
+  const [deleteReason, setDeleteReason] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [manageTypes, setManageTypes] = useState(false);
   const [typeError, setTypeError] = useState('');
@@ -99,7 +100,11 @@ export default function Assets() {
     setDeleting(true);
     setError('');
     try {
-      await api(`/api/assets/${pendingDelete.id}`, { method: 'DELETE' });
+      await api(
+        `/api/assets/${pendingDelete.id}?reason=${encodeURIComponent(deleteReason.trim())}`,
+        { method: 'DELETE' },
+      );
+      setDeleteReason('');
       const removed = pendingDelete.asset_code;
       setPendingDelete(null);
       await loadAssets();
@@ -357,7 +362,7 @@ export default function Assets() {
                             className="icon-btn delete"
                             title={
                               a.can_delete === false
-                                ? 'This asset has been used, so its history is kept. Open it and use Dump to retire it.'
+                                ? 'This asset has been used or other records refer to it (an invoice, request or ticket), so its history is kept. Open it and use Dispose asset to retire it.'
                                 : 'Delete'
                             }
                             aria-label={`Delete ${a.asset_code}`}
@@ -397,11 +402,25 @@ export default function Assets() {
               ? This asset has never been assigned, repaired or retired, so it can be removed as a record
               added by mistake. This cannot be undone.
             </p>
+            <label>
+              Reason (required, kept in the audit trail)
+              <textarea
+                rows={2}
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder="For example: duplicate entry, wrong serial number"
+              />
+            </label>
             <div className="form-actions">
               <button type="button" className="btn" disabled={deleting} onClick={() => setPendingDelete(null)}>
                 Cancel
               </button>
-              <button type="button" className="btn danger" disabled={deleting} onClick={() => void confirmDelete()}>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={deleting || !deleteReason.trim()}
+                onClick={() => void confirmDelete()}
+              >
                 {deleting ? 'Deleting…' : 'Delete'}
               </button>
             </div>

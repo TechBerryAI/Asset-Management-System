@@ -1,9 +1,17 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { canRead, canWrite, firstReadablePath } from './auth/access';
 import Layout from './components/Layout';
 import AssetDetail from './pages/AssetDetail';
 import AssetForm from './pages/AssetForm';
+import AuditLog from './pages/AuditLog';
+import AiSpend from './pages/AiSpend';
+import Approvals from './pages/Approvals';
+import Tickets from './pages/Tickets';
+import InvoiceImports from './pages/InvoiceImports';
+import InvoiceReview from './pages/InvoiceReview';
+import TicketDetail from './pages/TicketDetail';
+import ApprovalDetail from './pages/ApprovalDetail';
 import Assets from './pages/Assets';
 import Assignments from './pages/Assignments';
 import Dashboard from './pages/Dashboard';
@@ -41,6 +49,11 @@ function ModuleRoute({
   const allowed = write ? canWrite(user, module) : canRead(user, module);
   if (!allowed) return <Navigate to={firstReadablePath(user)} replace />;
   return children;
+}
+
+function LegacyInvoiceRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/assets/invoices/${id ?? ''}`} replace />;
 }
 
 function HomeRoute() {
@@ -112,6 +125,22 @@ export default function App() {
             }
           />
           <Route
+            path="assets/invoices"
+            element={
+              <ModuleRoute module="invoices">
+                <InvoiceImports />
+              </ModuleRoute>
+            }
+          />
+          <Route
+            path="assets/invoices/:id"
+            element={
+              <ModuleRoute module="invoices">
+                <InvoiceReview />
+              </ModuleRoute>
+            }
+          />
+          <Route
             path="assets/:id/edit"
             element={
               <ModuleRoute module="assets" write>
@@ -132,6 +161,14 @@ export default function App() {
             element={
               <ModuleRoute module="software">
                 <Software />
+              </ModuleRoute>
+            }
+          />
+          <Route
+            path="software/ai-spend"
+            element={
+              <ModuleRoute module="ai_spend">
+                <AiSpend />
               </ModuleRoute>
             }
           />
@@ -191,6 +228,38 @@ export default function App() {
               </ModuleRoute>
             }
           />
+          {/* AI spend moved into Software; the old address still works. */}
+          <Route path="ai-spend" element={<Navigate to="/software/ai-spend" replace />} />
+          <Route
+            path="audit"
+            element={
+              <ModuleRoute module="audit">
+                <AuditLog />
+              </ModuleRoute>
+            }
+          />
+          {/* Invoice import moved into Assets → Add asset; old addresses still work. */}
+          <Route path="invoices" element={<Navigate to="/assets/invoices" replace />} />
+          <Route path="invoices/:id" element={<LegacyInvoiceRedirect />} />
+          <Route
+            path="tickets"
+            element={
+              <ModuleRoute module="tickets">
+                <Tickets />
+              </ModuleRoute>
+            }
+          />
+          <Route
+            path="tickets/:id"
+            element={
+              <ModuleRoute module="tickets">
+                <TicketDetail />
+              </ModuleRoute>
+            }
+          />
+          {/* Everyone signed in may see requests waiting for them; the API checks each request. */}
+          <Route path="approvals" element={<Approvals />} />
+          <Route path="approvals/:id" element={<ApprovalDetail />} />
           <Route path="settings" element={<Settings />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

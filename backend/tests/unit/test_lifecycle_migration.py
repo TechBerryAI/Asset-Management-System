@@ -47,7 +47,7 @@ def test_migration_chain_has_one_head():
     roots = sorted(revision for revision, parent in graph.items() if parent is None)
 
     assert roots == ["d46e993fafa9"]
-    assert heads == ["c7e4a9b2f1d8"]
+    assert heads == ["d4f6a8c0e2b5"]
     assert graph["e8c1a4f2b7d9"] == "d3e9a5b2c7f4"
     assert graph["a7f3c9e1d2b5"] == "e8c1a4f2b7d9"
     assert graph["c4e8b1a2d7f6"] == "a7f3c9e1d2b5"
@@ -55,6 +55,14 @@ def test_migration_chain_has_one_head():
     assert graph["f2a8c6b1e4d7"] == "d5a9c3e7b1f2"
     assert graph["b5d2e8f1a3c6"] == "f2a8c6b1e4d7"
     assert graph["c7e4a9b2f1d8"] == "b5d2e8f1a3c6"
+    assert graph["d1a7e3c5b9f2"] == "c7e4a9b2f1d8"
+    assert graph["e2b8f4d6a1c3"] == "d1a7e3c5b9f2"
+    assert graph["f3c9a5e7b2d4"] == "e2b8f4d6a1c3"
+    assert graph["a5d1c7e9f3b6"] == "f3c9a5e7b2d4"
+    assert graph["b6e2d8f4a7c1"] == "a5d1c7e9f3b6"
+    assert graph["c8f4a2e6b9d3"] == "b6e2d8f4a7c1"
+    assert graph["e1b5c9d3f7a2"] == "c8f4a2e6b9d3"
+    assert graph["d4f6a8c0e2b5"] == "c3e5a7b9d1f4"
     assert parents <= set(graph)
 
 

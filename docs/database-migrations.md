@@ -49,9 +49,28 @@ Revision `c7e4a9b2f1d8` (`software_domain`) adds the software tables, triggers, 
 
 - Upgrade from `b5d2e8f1a3c6` to `c7e4a9b2f1d8` with `alembic upgrade head` from `backend`. If a software table already exists, the revision checks the expected columns and aborts on a mismatch instead of treating existence as success.
 - Downgrade from `c7e4a9b2f1d8` to `b5d2e8f1a3c6` drops every software table, trigger, and index. **That deletes all software data** (products, subscriptions, allocations, renewal terms, cost changes, history, attachments). It is not a data-preserving rollback. Hardware tables are not touched.
-- Deployment order: back up the database, stop the app, run `alembic upgrade head`, then start. Production startup still refuses to run Alembic itself and requires `alembic_version` to be exactly `c7e4a9b2f1d8`.
+- Deployment order: back up the database, stop the app, run `alembic upgrade head`, then start. Production startup still refuses to run Alembic itself and requires `alembic_version` to be exactly the head shipped with the release (now `d4f6a8c0e2b5`, see below).
 - Rollback: stop the app, run `alembic downgrade b5d2e8f1a3c6`, accept the loss of software rows, then start the previous release.
 
 ## Revision check
 
 Production startup calls `ensure_production_database_revision` before patches, seed, and health synchronization. A failed `alembic upgrade head` leaves the failed revision unapplied. Fix the data named in the error and run the upgrade again. Do not stamp a revision by hand. Take a backup first.
+
+## Plan items 8, 4, 5, 3, 9, 1, 6 (revisions `d1a7e3c5b9f2` → `e1b5c9d3f7a2`)
+
+Seven additive revisions follow `c7e4a9b2f1d8`: audit trail, AI spend fields, files and inspections, vendor emails, approvals, asset tickets and integration events, invoice imports. The head is **`e1b5c9d3f7a2`**. What each one creates, the protections it adds, the rehearsal on a restored production copy and the downgrade rules are in [`DATABASE_MIGRATION_GUIDE.md`](DATABASE_MIGRATION_GUIDE.md); the window procedure is in [`PRODUCTION_DEPLOYMENT_GUIDE.md`](PRODUCTION_DEPLOYMENT_GUIDE.md) and [`ROLLBACK_GUIDE.md`](ROLLBACK_GUIDE.md).
+
+## Plan item 9 follow-up revisions (`a9c3e5f7b1d4` → `d4f6a8c0e2b5`)
+
+Four more additive revisions follow `e1b5c9d3f7a2`. The head is now **`d4f6a8c0e2b5`**.
+
+| Revision | Adds | Downgrade |
+| --- | --- | --- |
+| `a9c3e5f7b1d4` | `users.department`; department columns on approval rules, requests and steps | Drops those columns |
+| `b7d4f6a8c2e1` | Allows the IT Admin department in the department checks; adds `users.designation` and `approval_steps.approver_designation` | Drops those columns |
+| `c3e5a7b9d1f4` | Table `approval_quotations`; order and quotation columns on `approval_requests` | Drops them: **deletes all recorded quotations and order details** |
+| `d4f6a8c0e2b5` | Table `company_holidays` (date, name, who added it). **Unused**: the holiday calendar was removed from the approval rules on 1 Dec 2026, the table stays so the history matches the database | Drops the table |
+
+State on 1 December 2026: the company database is at `d4f6a8c0e2b5` (head); it was applied that day. It creates one empty table and changes nothing else. The application does not read the table.
+
+The approval rule columns `min_amount`, `max_amount` and `department` (on `approval_rules`) and `approver_department`, `approver_designation`, `backup_user_ids`, `escalated_at` (on `approval_steps`) still exist in the database but are no longer used: approval does not depend on the amount or department, and every named approver is equal. Saving rules writes NULL or empty values there. They are left in place so no migration has to remove data.

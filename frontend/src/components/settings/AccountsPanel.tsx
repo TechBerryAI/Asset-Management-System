@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
-import { ACCESS_OPTIONS, MODULES } from '../../auth/access';
+import { DEPARTMENTS, DEPARTMENT_ACCESS, MODULES, accessOptionsFor } from '../../auth/access';
 import ConfirmDialog from '../ConfirmDialog';
 import SearchBar from '../SearchBar';
 import { IconEdit, IconEye, IconEyeOff, IconTrash } from '../icons';
 import StatusBadge from '../StatusBadge';
 import { matchesSearch } from '../../search';
 import { useSilentRefresh } from '../../refresh/useSilentRefresh';
-import type { AccessLevel, ModuleKey, User } from '../../types';
+import type { AccessLevel, Department, ModuleKey, User } from '../../types';
 import { useNotice } from '../../notice/NoticeContext';
 import { PASSWORD_RULES } from '../../format';
 
@@ -19,6 +19,10 @@ function emptyAccess(): AccessMap {
     acc[mod.key] = 'none';
     return acc;
   }, {} as AccessMap);
+}
+
+function departmentAccess(department: Department | ''): AccessMap {
+  return department ? { ...emptyAccess(), ...DEPARTMENT_ACCESS[department].permissions } : emptyAccess();
 }
 
 function fromUser(user: User): AccessMap {
@@ -75,7 +79,10 @@ function AccessFields({
         <tbody>
           {MODULES.map((mod) => (
             <tr key={mod.key}>
-              <td>{mod.label}</td>
+              <td>
+                {mod.label}
+                {mod.within ? <small className="muted module-within">in {mod.within}</small> : null}
+              </td>
               <td>
                 <select
                   className="settings-access-select"
@@ -84,7 +91,7 @@ function AccessFields({
                     onChange({ ...value, [mod.key]: e.target.value as AccessLevel | 'none' })
                   }
                 >
-                  {ACCESS_OPTIONS.map((opt) => (
+                  {accessOptionsFor(mod.key).map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
@@ -96,6 +103,48 @@ function AccessFields({
         </tbody>
       </table>
       <p className="muted">Write includes Read. None hides the module from that user.</p>
+    </div>
+  );
+}
+
+function DepartmentField({
+  value,
+  onChange,
+  designation,
+  onDesignation,
+}: {
+  value: Department | '';
+  onChange: (next: Department | '') => void;
+  designation: string;
+  onDesignation: (next: string) => void;
+}) {
+  return (
+    <div className="full department-field">
+      <label>
+        Department
+        <select value={value} onChange={(e) => onChange(e.target.value as Department | '')}>
+          <option value="">No department</option>
+          {DEPARTMENTS.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="muted">
+        {value
+          ? `${DEPARTMENT_ACCESS[value].summary} Their approval requests follow the ${value} chain.`
+          : 'Pick a department to fill in its default access and approval chain.'}
+      </p>
+      <label>
+        Designation (optional)
+        <input
+          value={designation}
+          maxLength={60}
+          placeholder="e.g. CEO. The CEO decides the Management approval step."
+          onChange={(e) => onDesignation(e.target.value)}
+        />
+      </label>
     </div>
   );
 }
@@ -114,6 +163,8 @@ export default function AccountsPanel() {
   const [isActive, setIsActive] = useState(true);
   const [role, setRole] = useState<'Admin' | 'User'>('User');
   const [access, setAccess] = useState<AccessMap>(emptyAccess);
+  const [department, setDepartment] = useState<Department | ''>('');
+  const [designation, setDesignation] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmAdmin, setConfirmAdmin] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<User | null>(null);
@@ -139,6 +190,7 @@ export default function AccountsPanel() {
           account.full_name,
           account.email,
           account.role,
+          account.department ?? '',
           account.is_active ? 'Active' : 'Inactive',
           accessLabel(account),
         ]),
@@ -159,6 +211,8 @@ export default function AccountsPanel() {
     setIsActive(true);
     setRole('User');
     setAccess(emptyAccess());
+    setDepartment('');
+    setDesignation('');
   }
 
   function startCreate() {
@@ -174,6 +228,8 @@ export default function AccountsPanel() {
     setIsActive(true);
     setRole('User');
     setAccess(emptyAccess());
+    setDepartment('');
+    setDesignation('');
     setShowForm(true);
   }
 
@@ -186,8 +242,16 @@ export default function AccountsPanel() {
     setIsActive(user.is_active);
     setRole(user.role === 'Admin' ? 'Admin' : 'User');
     setAccess(fromUser(user));
+    setDepartment(user.department ?? '');
+    setDesignation(user.designation ?? '');
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // Choosing a department fills the access table with what that department works with.
+  function chooseDepartment(next: Department | '') {
+    setDepartment(next);
+    setAccess(departmentAccess(next));
   }
 
   const makingAdmin = role === 'Admin' && (!editing || editing.role !== 'Admin');
@@ -218,6 +282,8 @@ export default function AccountsPanel() {
               : {
                   is_active: isActive,
                   role,
+                  department: department || null,
+                  designation: designation.trim() || null,
                   permissions: role === 'Admin' ? undefined : compact(access),
                 },
           ),
@@ -231,6 +297,8 @@ export default function AccountsPanel() {
             email: email.trim(),
             password,
             role,
+            department: department || null,
+            designation: designation.trim() || null,
             permissions: role === 'Admin' ? {} : compact(access),
           }),
         });
@@ -331,6 +399,7 @@ export default function AccountsPanel() {
                       below; modules left at None are hidden from them.
                     </div>
                   ) : null}
+                  <DepartmentField value={department} onChange={chooseDepartment} designation={designation} onDesignation={setDesignation} />
                   <AccessFields value={access} onChange={setAccess} />
                 </>
               )}
@@ -396,7 +465,10 @@ export default function AccountsPanel() {
               {role === 'Admin' ? (
                 <p className="muted full">Admins have read and write access to every module and manage accounts.</p>
               ) : (
-                <AccessFields value={access} onChange={setAccess} />
+                <>
+                  <DepartmentField value={department} onChange={chooseDepartment} designation={designation} onDesignation={setDesignation} />
+                  <AccessFields value={access} onChange={setAccess} />
+                </>
               )}
             </>
           )}
@@ -425,6 +497,7 @@ export default function AccountsPanel() {
               <th>Name</th>
               <th>Email</th>
               <th>Role</th>
+              <th>Department</th>
               <th>Status</th>
               <th>Access</th>
               <th className="col-actions">Actions</th>
@@ -433,7 +506,7 @@ export default function AccountsPanel() {
           <tbody>
             {visible.length === 0 ? (
               <tr>
-                <td colSpan={6} className="muted">
+                <td colSpan={7} className="muted">
                   No accounts found.
                 </td>
               </tr>
@@ -444,6 +517,10 @@ export default function AccountsPanel() {
                   <td>{account.email}</td>
                   <td>
                     <StatusBadge status={account.role} />
+                  </td>
+                  <td>
+                    {account.department ?? '—'}
+                    {account.designation ? <small className="muted"> · {account.designation}</small> : null}
                   </td>
                   <td>
                     <StatusBadge status={account.is_active ? 'Active' : 'Inactive'} />

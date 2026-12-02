@@ -9,6 +9,7 @@ import SearchableSelect from '../components/SearchableSelect';
 import { matchesSearch } from '../search';
 import { useSilentRefresh } from '../refresh/useSilentRefresh';
 import type { AssetListItem, AssetReturn } from '../types';
+import { ConditionCheckField, saveCondition, type ConditionDraft } from '../components/ConditionCheck';
 import ModuleLink from '../components/ModuleLink';
 import { useNotice } from '../notice/NoticeContext';
 import AccessoryFields from '../components/AccessoryFields';
@@ -24,6 +25,7 @@ export default function Returns() {
   const [q, setQ] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [assetId, setAssetId] = useState('');
+  const [check, setCheck] = useState<ConditionDraft | null>(null);
 
   async function load() {
     const [returns, assets] = await Promise.all([
@@ -64,15 +66,18 @@ export default function Returns() {
       return_date: fd.get('return_date'),
       condition: fd.get('condition') || null,
       remarks: fd.get('remarks') || null,
+      inspection_id: null as number | null,
     };
     if (returned) body.accessories = returned;
     try {
+      body.inspection_id = (await saveCondition(check, { assetId: Number(fd.get('asset_id')), stage: 'RETURN' }))?.id ?? null;
       const saved = await api<AssetReturn>('/api/returns', {
         method: 'POST',
         body: JSON.stringify(body),
       });
       setShowForm(false);
       setAssetId('');
+      setCheck(null);
       await load();
       notify(
         `${saved.asset_code} returned by ${saved.employee_name}. It is now available. ${accessoryResult(
@@ -115,7 +120,10 @@ export default function Returns() {
                 value: String(a.id),
                 label: `${assetSelectLabel(a)} — ${a.current_employee_name}`,
               }))}
-              onChange={setAssetId}
+              onChange={(value) => {
+                setAssetId(value);
+                setCheck(null);
+              }}
             />
           </label>
           <label>
@@ -142,6 +150,12 @@ export default function Returns() {
             Remarks
             <textarea name="remarks" rows={2} />
           </label>
+          <ConditionCheckField
+            assetId={assetId ? Number(assetId) : null}
+            stage="RETURN"
+            value={check}
+            onChange={setCheck}
+          />
           <div className="form-actions full">
             <button className="btn primary" type="submit">
               Confirm return

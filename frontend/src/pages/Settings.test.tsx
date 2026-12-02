@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { changePassword } from '../api/client';
 import { NoticeProvider } from '../notice/NoticeContext';
@@ -10,26 +11,46 @@ vi.mock('../api/client', () => ({
   changePassword: vi.fn(),
 }));
 
+const auth = vi.hoisted(() => ({ isAdmin: false }));
+
 vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({
-    user: { id: 2, email: 'asha@test.com', full_name: 'Asha Rao', role: 'User', is_active: true, permissions: {} },
-    isAdmin: false,
+    user: {
+      id: 2,
+      email: 'asha@test.com',
+      full_name: 'Asha Rao',
+      role: auth.isAdmin ? 'Admin' : 'User',
+      is_active: true,
+      permissions: {},
+    },
+    isAdmin: auth.isAdmin,
   }),
+}));
+
+// The configuration panels load their own data; here only the tab that shows them matters.
+vi.mock('../components/settings/WorkspacePanel', () => ({
+  default: ({ section }: { section: string }) => <div data-testid="workspace-panel">{section}</div>,
+}));
+vi.mock('../components/settings/AccountsPanel', () => ({
+  default: () => <div data-testid="accounts-panel" />,
 }));
 
 const mockedChange = vi.mocked(changePassword);
 
-function renderSettings() {
+function renderSettings(path = '/settings') {
   return render(
-    <NoticeProvider>
-      <Settings />
-    </NoticeProvider>,
+    <MemoryRouter initialEntries={[path]}>
+      <NoticeProvider>
+        <Settings />
+      </NoticeProvider>
+    </MemoryRouter>,
   );
 }
 
 describe('Settings password change', () => {
   beforeEach(() => {
     mockedChange.mockReset();
+    auth.isAdmin = false;
   });
 
   it('confirms the change, clears the form and shows no error', async () => {
@@ -60,5 +81,43 @@ describe('Settings password change', () => {
     await user.click(screen.getByRole('button', { name: 'Update password' }));
 
     expect(await screen.findByText('Current password is incorrect')).toHaveClass('alert', 'error');
+  });
+});
+
+describe('Settings sections', () => {
+  beforeEach(() => {
+    auth.isAdmin = false;
+  });
+
+  it('gives an Admin one tab per kind of configuration', () => {
+    auth.isAdmin = true;
+    renderSettings();
+    const tabs = screen.getAllByRole('tab').map((t) => t.textContent);
+    expect(tabs).toEqual(['Profile', 'Users', 'Approval rules', 'Asset policies', 'Email', 'Integrations']);
+    expect(screen.getByRole('tab', { name: 'Profile' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('opens the section named in the address, so other pages can link to it', () => {
+    auth.isAdmin = true;
+    renderSettings('/settings?tab=integrations');
+    expect(screen.getByRole('tab', { name: 'Integrations' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('workspace-panel')).toHaveTextContent('integrations');
+  });
+
+  it('switches section when a tab is clicked', async () => {
+    auth.isAdmin = true;
+    const user = userEvent.setup();
+    renderSettings();
+    await user.click(screen.getByRole('tab', { name: 'Asset policies' }));
+    expect(screen.getByTestId('workspace-panel')).toHaveTextContent('policies');
+    await user.click(screen.getByRole('tab', { name: 'Users' }));
+    expect(screen.getByTestId('accounts-panel')).toBeInTheDocument();
+  });
+
+  it('never shows configuration to someone who is not an Admin', () => {
+    renderSettings('/settings?tab=email');
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByTestId('workspace-panel')).toBeNull();
+    expect(screen.getByLabelText('Current password')).toBeInTheDocument();
   });
 });

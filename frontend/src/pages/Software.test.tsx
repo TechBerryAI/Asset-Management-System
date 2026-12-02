@@ -106,7 +106,7 @@ describe('Software page', () => {
   it('lists products like the assets page with search and add', async () => {
     renderPage();
 
-    expect(await screen.findByRole('heading', { name: 'Software' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Software/Application' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Add software' })).toHaveAttribute('href', '/software/new');
     expect(screen.getByPlaceholderText(/search product/i)).toBeInTheDocument();
 

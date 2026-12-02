@@ -194,7 +194,7 @@ def test_lost_and_dump_do_not_pretend_accessories_were_returned(
     found = client.post(
         "/api/found",
         headers=auth_headers,
-        json={"asset_id": available_asset.id, "found_date": "2026-04-02"},
+        json={"asset_id": available_asset.id, "found_date": "2026-04-02", "reason": "Found in store"},
     )
     assert found.status_code == 200, found.text
     second = client.post(

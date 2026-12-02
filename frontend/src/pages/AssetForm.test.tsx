@@ -1,23 +1,26 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../api/client';
+import { api, fetchAuthorizedBlob } from '../api/client';
 import type { AssetDetail, AssetType } from '../types';
 import { NoticeProvider } from '../notice/NoticeContext';
 import AssetForm from './AssetForm';
 
 vi.mock('../api/client', () => ({
   api: vi.fn(),
-  downloadFile: vi.fn(),
+  downloadFile: vi.fn().mockResolvedValue(undefined),
   fetchAuthorizedBlob: vi.fn(),
   triggerBlobDownload: vi.fn(),
 }));
 
+// No read access by default (as before); the invoice tests below turn invoice access on.
+const access = vi.hoisted(() => ({ invoices: 'none' as 'write' | 'read' | 'none' }));
+
 vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({
-    canRead: () => false,
-    canWrite: () => true,
+    canRead: (m: string) => (m === 'invoices' ? access.invoices !== 'none' : false),
+    canWrite: (m: string) => (m === 'invoices' ? access.invoices === 'write' : true),
   }),
 }));
 
@@ -75,6 +78,7 @@ function renderAt(url: string, asset?: AssetDetail) {
 
 describe('AssetForm', () => {
   beforeEach(() => {
+    access.invoices = 'none';
     mockedApi.mockReset();
   });
 
@@ -99,5 +103,133 @@ describe('AssetForm', () => {
     renderAt('/assets/9/edit', stockCountMouse({ serial_number: 'MS-123' }));
 
     expect(await screen.findByDisplayValue('MS-123')).toBeRequired();
+  });
+});
+
+describe('Add asset: uploading a bill fills the form', () => {
+  beforeEach(() => {
+    mockedApi.mockReset();
+    URL.createObjectURL = vi.fn(() => 'blob:bill');
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  const bill = {
+    method: 'ocr',
+    error: null,
+    fields: { brand: 'Dell', model: 'Latitude 5450', serial_number: 'SN123', purchase_cost: '78500.00', purchase_date: '2026-11-20' },
+    specs: { ram: '16 GB' },
+    notes: ['This bill lists 2 units. The first one is filled in; upload the bill again for each of the others.'],
+    unit_count: 2,
+    invoice_no: 'QS/1',
+    vendor_name: 'Quick Systems',
+  };
+
+  function renderWithBill() {
+    mockedApi.mockImplementation((path: string) => {
+      if (path === '/api/assets/types') return Promise.resolve(types);
+      if (path === '/api/invoice-imports/autofill') return Promise.resolve(bill);
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+    return render(
+      <NoticeProvider>
+        <MemoryRouter initialEntries={['/assets/new']}>
+          <Routes>
+            <Route path="/assets/new" element={<AssetForm />} />
+          </Routes>
+        </MemoryRouter>
+      </NoticeProvider>,
+    );
+  }
+
+  it('has one form: no separate invoice tab, and the upload appears after the asset type', async () => {
+    const user = userEvent.setup();
+    renderWithBill();
+    expect(await screen.findByRole('combobox', { name: 'Asset type' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'From an invoice PDF' })).toBeNull();
+    expect(screen.queryByLabelText('Upload bill')).toBeNull();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Asset type' }), '5');
+    expect(screen.getByLabelText('Upload bill')).toBeInTheDocument();
+  });
+
+  it('fills the fields from the bill, marks them for checking and keeps the rest editable', async () => {
+    const user = userEvent.setup();
+    renderWithBill();
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Asset type' }), '5');
+    // View bill appears once a bill is uploaded.
+    expect(screen.queryByRole('button', { name: 'View bill' })).toBeNull();
+    await user.upload(screen.getByLabelText('Upload bill'), new File(['%PDF-1.4'], 'bill.pdf', { type: 'application/pdf' }));
+
+    expect(await screen.findByText(/Filled from bill.pdf: Brand, Model, Serial number/)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Brand/ })).toHaveValue('Dell');
+    expect(screen.getByRole('textbox', { name: /Model/ })).toHaveValue('Latitude 5450');
+    expect(screen.getByRole('textbox', { name: /Serial number/ })).toHaveValue('SN123');
+    expect(screen.getByText(/lists 2 units/)).toBeInTheDocument();
+    // The uploaded bill can be opened right here.
+    await user.click(screen.getByRole('button', { name: 'View bill' }));
+    await waitFor(() => expect(document.querySelector('iframe[title="bill.pdf"]')).not.toBeNull());
+    const viewer = document.querySelector('.attachment-preview-modal') as HTMLElement;
+    await user.click(within(viewer).getByRole('button', { name: 'Close' }));
+    expect(document.querySelector('iframe[title="bill.pdf"]')).toBeNull();
+    // The bill is attached to the asset to be registered.
+    expect(screen.getAllByText('bill.pdf', { selector: '.file-name' }).length).toBeGreaterThan(0);
+
+    await user.clear(screen.getByRole('textbox', { name: /Model/ }));
+    await user.type(screen.getByRole('textbox', { name: /Model/ }), 'Latitude 5455');
+    expect(screen.getByRole('textbox', { name: /Model/ })).toHaveValue('Latitude 5455');
+  });
+
+  it('refuses a file that is not a PDF or an image without calling the server', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    renderWithBill();
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Asset type' }), '5');
+    await user.upload(screen.getByLabelText('Upload bill'), new File(['x'], 'notes.txt', { type: 'text/plain' }));
+    expect(await screen.findByText('notes.txt must be a PDF, JPG, PNG or WEBP file.')).toBeInTheDocument();
+    expect(mockedApi).not.toHaveBeenCalledWith('/api/invoice-imports/autofill', expect.anything());
+  });
+
+  it('lets the bill format be viewed here as well as downloaded', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchAuthorizedBlob).mockResolvedValue(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+    renderWithBill();
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Asset type' }), '5');
+    await user.click(screen.getByRole('button', { name: 'View bill format' }));
+    await waitFor(() => expect(document.querySelector('iframe[title="bill-format.pdf"]')).not.toBeNull());
+    const [path, init] = vi.mocked(fetchAuthorizedBlob).mock.calls[0];
+    expect(path).toBe('/api/invoice-imports/requirement-form');
+    const sent = init as { method: string; json: { asset_type_id: number; fields: { key: string }[] } };
+    expect(sent.method).toBe('POST');
+    // Built from this type's own form fields.
+    expect(sent.json.asset_type_id).toBe(5);
+    expect(sent.json.fields.map((f) => f.key)).toEqual(
+      expect.arrayContaining(['brand', 'model', 'serial_number', 'purchase_cost', 'warranty_months']),
+    );
+    // The download button is gone; the viewer has its own Download.
+    expect(screen.queryByRole('button', { name: 'Bill format' })).toBeNull();
+  });
+
+  it('can open the bill while it is still being read', async () => {
+    const user = userEvent.setup();
+    let release: (value: unknown) => void = () => undefined;
+    mockedApi.mockImplementation((path: string) => {
+      if (path === '/api/assets/types') return Promise.resolve(types);
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    });
+    render(
+      <NoticeProvider>
+        <MemoryRouter initialEntries={['/assets/new']}>
+          <Routes>
+            <Route path="/assets/new" element={<AssetForm />} />
+          </Routes>
+        </MemoryRouter>
+      </NoticeProvider>,
+    );
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Asset type' }), '5');
+    expect(screen.queryByRole('button', { name: 'View bill' })).toBeNull();
+    await user.upload(screen.getByLabelText('Upload bill'), new File(['%PDF-1.4'], 'slow.pdf', { type: 'application/pdf' }));
+    expect(await screen.findByText('Reading the bill…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'View bill' })).toBeInTheDocument();
+    release({ method: 'text', error: null, fields: {}, specs: {}, notes: [], unit_count: 0, invoice_no: null, vendor_name: null });
   });
 });

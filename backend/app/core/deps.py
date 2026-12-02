@@ -111,3 +111,15 @@ def require_read_or_write(read_module: str, *write_modules: str):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=FORBIDDEN_READ)
 
     return checker
+
+
+def require_any_write(*modules: str):
+    """Write access to at least one of these modules (for example, whoever records
+    returns or repairs may take a condition check)."""
+
+    def checker(current_user: User = Depends(get_current_user)) -> User:
+        if any(can_write(current_user, module) for module in modules):
+            return current_user
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=FORBIDDEN_WRITE)
+
+    return checker

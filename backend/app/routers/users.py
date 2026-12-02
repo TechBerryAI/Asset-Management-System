@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.access import ADMIN_ROLE, USER_ROLE, normalize_permissions
+from app.core.access import ADMIN_ROLE, USER_ROLE, department_permissions, normalize_department, normalize_permissions
 from app.core.database import get_db
 from app.core.deps import require_admin
 from app.core.identity import normalize_email
@@ -24,6 +24,13 @@ ALLOWED_ROLES = {ADMIN_ROLE, USER_ROLE}
 def _clean_permissions(raw: dict[str, str] | None) -> dict[str, str]:
     try:
         return normalize_permissions(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+def _parse_department(value: str | None) -> str | None:
+    try:
+        return normalize_department(value)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -78,13 +85,23 @@ def create_user(
     problem = password_problem(body.password, email)
     if problem:
         raise HTTPException(status_code=400, detail=problem)
+    department = _parse_department(body.department)
     # An Admin can use every module, so stored permissions only apply to Users.
+    # Without explicit permissions a User gets their department's default access.
+    if role == ADMIN_ROLE:
+        permissions: dict[str, str] = {}
+    elif body.permissions is None:
+        permissions = department_permissions(department)
+    else:
+        permissions = _clean_permissions(body.permissions)
     user = User(
         email=email,
         full_name=body.full_name.strip(),
         hashed_password=hash_password(body.password),
         role=role,
-        permissions={} if role == ADMIN_ROLE else _clean_permissions(body.permissions),
+        department=department,
+        designation=(body.designation or "").strip() or None,
+        permissions=permissions,
         is_active=True,
     )
     db.add(user)
@@ -92,7 +109,7 @@ def create_user(
         db,
         audit.USER_CREATED,
         target=email,
-        details={"role": role, "permissions": user.permissions},
+        details={"role": role, "department": department, "permissions": user.permissions},
     )
     db.commit()
     db.refresh(user)
@@ -119,6 +136,10 @@ def update_user(
         data["role"] = _parse_role(data["role"])
     if data.get("is_active") is None:
         data.pop("is_active", None)
+    if "department" in data:
+        data["department"] = _parse_department(data["department"])
+    if "designation" in data:
+        data["designation"] = (data["designation"] or "").strip() or None
 
     next_role = data.get("role", user.role)
     next_active = data.get("is_active", user.is_active)
@@ -131,15 +152,22 @@ def update_user(
 
     if next_role == ADMIN_ROLE:
         data["permissions"] = {}
-    elif "permissions" in data:
+    elif data.get("permissions") is not None:
         data["permissions"] = _clean_permissions(data["permissions"])
-    elif user.role == ADMIN_ROLE:
+    elif "department" in data and data["department"] != user.department:
+        # Moved to another department without choosing access: use that department's defaults.
+        data["permissions"] = department_permissions(data["department"])
+    else:
+        data.pop("permissions", None)
+    if user.role == ADMIN_ROLE and next_role != ADMIN_ROLE and "permissions" not in data:
         # A former Admin gets only the access that is chosen for them, none by default.
         data["permissions"] = {}
 
     before = {
         "full_name": user.full_name,
         "role": user.role,
+        "department": user.department,
+        "designation": user.designation,
         "is_active": user.is_active,
         "permissions": dict(user.permissions or {}),
     }
@@ -148,6 +176,8 @@ def update_user(
     after = {
         "full_name": user.full_name,
         "role": user.role,
+        "department": user.department,
+        "designation": user.designation,
         "is_active": user.is_active,
         "permissions": dict(user.permissions or {}),
     }

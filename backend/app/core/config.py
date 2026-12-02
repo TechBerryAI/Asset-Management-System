@@ -45,7 +45,12 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = ""
+    # Public address of the web app, used for the links in approval emails (no trailing slash).
+    app_base_url: str = ""
     otp_expire_minutes: int = 10
+    # TasQBerry integration (plan item 1). Signs both directions / calls TasQBerry.
+    tasqberry_webhook_secret: str = ""
+    tasqberry_api_token: str = ""
     otp_resend_seconds: int = 60
     upload_dir: str = str(_BACKEND_DIR / "uploads")
     max_upload_bytes: int = 10 * 1024 * 1024
@@ -69,7 +74,9 @@ class Settings(BaseSettings):
 
     @property
     def smtp_from_address(self) -> str:
-        return self.smtp_from.strip() or self.smtp_user
+        # SMTP_FROM must be an email address; a plain name (or nothing) falls back to the login.
+        sender = self.smtp_from.strip()
+        return sender if "@" in sender else self.smtp_user.strip()
 
     @property
     def database_url(self) -> str:

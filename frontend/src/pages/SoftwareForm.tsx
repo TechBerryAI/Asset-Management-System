@@ -52,6 +52,8 @@ type SubscriptionForm = {
   contract_reference: string;
   purchase_order_reference: string;
   notes: string;
+  cost_owner_department: string;
+  onboarded_on: string;
 };
 
 const EMPTY_PRODUCT: ProductForm = {
@@ -88,6 +90,8 @@ function emptySubscription(): SubscriptionForm {
     contract_reference: '',
     purchase_order_reference: '',
     notes: '',
+    cost_owner_department: '',
+    onboarded_on: '',
   };
 }
 
@@ -132,6 +136,8 @@ function subscriptionToForm(s: SoftwareSubscription): SubscriptionForm {
     contract_reference: text(s.contract_reference),
     purchase_order_reference: text(s.purchase_order_reference),
     notes: text(s.notes),
+    cost_owner_department: text(s.cost_owner_department),
+    onboarded_on: text(s.onboarded_on),
   };
 }
 
@@ -169,6 +175,8 @@ function subscriptionPayload(f: SubscriptionForm) {
     contract_reference: orNull(f.contract_reference),
     purchase_order_reference: orNull(f.purchase_order_reference),
     notes: orNull(f.notes),
+    cost_owner_department: orNull(f.cost_owner_department),
+    onboarded_on: orNull(f.onboarded_on),
   };
 }
 
@@ -619,6 +627,24 @@ export default function SoftwareForm() {
             <label>
               Renewal date
               <DateField value={sub.renewal_date} onChange={(renewal_date) => setSub({ ...sub, renewal_date })} />
+            </label>
+            <label>
+              Cost owner department
+              <select
+                value={sub.cost_owner_department}
+                onChange={(e) => setSub({ ...sub, cost_owner_department: e.target.value })}
+              >
+                <option value="">Same as product ({product.department.trim() || 'none'})</option>
+                {optionList(departmentOptions, sub.cost_owner_department.trim()).map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Onboarded on
+              <DateField value={sub.onboarded_on} onChange={(onboarded_on) => setSub({ ...sub, onboarded_on })} />
             </label>
             <label className="checkbox">
               <input

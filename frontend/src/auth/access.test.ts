@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canRead, canWrite, firstReadablePath, isAdmin } from './access';
+import { canRead, canWrite, firstReadablePath, isAdmin, modulePath } from './access';
 import type { User } from '../types';
 
 function makeUser(overrides: Partial<User> = {}): User {
@@ -81,5 +81,21 @@ describe('firstReadablePath', () => {
 
   it('sends an Admin to the dashboard', () => {
     expect(firstReadablePath(makeUser({ role: 'Admin' }))).toBe('/');
+  });
+
+  it('uses the real address of modules that live inside another area', () => {
+    expect(firstReadablePath(makeUser({ permissions: { ai_spend: 'read' } }))).toBe('/software/ai-spend');
+    expect(firstReadablePath(makeUser({ permissions: { invoices: 'write' } }))).toBe('/assets/invoices');
+    expect(firstReadablePath(makeUser({ permissions: { ai_spend: 'read', software: 'read' } }))).toBe('/software');
+  });
+});
+
+describe('modulePath', () => {
+  it('matches the routes the app registers', () => {
+    expect(modulePath('dashboard')).toBe('/');
+    expect(modulePath('assets')).toBe('/assets');
+    expect(modulePath('ai_spend')).toBe('/software/ai-spend');
+    expect(modulePath('invoices')).toBe('/assets/invoices');
+    expect(modulePath('audit')).toBe('/audit');
   });
 });

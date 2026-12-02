@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import FilterMenu from '../components/FilterMenu';
 import PageHeader from '../components/PageHeader';
 import SearchBar from '../components/SearchBar';
+import SoftwareTabs from '../components/SoftwareTabs';
 import StatusBadge from '../components/StatusBadge';
 import TableRowLink from '../components/TableRowLink';
 import { IconEdit, IconTrash } from '../components/icons';
@@ -136,7 +137,7 @@ export default function Software() {
   return (
     <div>
       <PageHeader
-        title="Software"
+        title="Software/Application"
         subtitle="Search and manage software subscriptions"
         actions={
           canEdit ? (
@@ -146,6 +147,7 @@ export default function Software() {
           ) : undefined
         }
       />
+      <SoftwareTabs />
       {error ? <div className="alert error">{error}</div> : null}
 
       <SearchBar value={q} onChange={setQ} placeholder="Search product, plan, owner, category, status">

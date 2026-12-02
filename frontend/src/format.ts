@@ -127,6 +127,25 @@ export function formatDisplayDateTime(value?: string | null, empty = '—') {
   return `${datePart} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}:${pad(parsed.getSeconds())}`;
 }
 
+const IST_FORMAT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
+/** A stored UTC timestamp shown as dd/mm/yyyy HH:mm:ss IST, whatever the viewer's time zone. */
+export function formatIstDateTime(value?: string | null, empty = '—') {
+  if (!value?.trim()) return empty;
+  const parsed = new Date(value.trim());
+  if (Number.isNaN(parsed.getTime())) return empty;
+  return `${IST_FORMAT.format(parsed).replace(',', '')} IST`;
+}
+
 export function todayIsoDate() {
   const now = new Date();
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;

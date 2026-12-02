@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.actor import current_actor_email
 from app.models.asset import AssetHistory
+from app.services.audit_trail import log_event
 
 
 def append_history(
@@ -32,4 +33,16 @@ def append_history(
         metadata_json=metadata,
     )
     db.add(entry)
+    # The same action, with the field changes it made, goes to the permanent audit trail.
+    log_event(
+        db,
+        action,
+        entity_type="asset",
+        entity_id=asset_id,
+        asset_id=asset_id,
+        summary=description,
+        details=metadata,
+        performed_by=performed_by,
+        reason=(metadata or {}).get("reason") if isinstance(metadata, dict) else None,
+    )
     return entry

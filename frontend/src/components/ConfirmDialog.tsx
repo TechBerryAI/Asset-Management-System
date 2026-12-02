@@ -10,6 +10,7 @@ export default function ConfirmDialog({
   confirmLabel,
   busyLabel,
   busy = false,
+  confirmDisabled = false,
   tone = 'danger',
   onConfirm,
   onCancel,
@@ -20,6 +21,8 @@ export default function ConfirmDialog({
   /** Shown on the confirm button while the action runs. */
   busyLabel?: string;
   busy?: boolean;
+  /** Keeps the confirm button off until the dialog's own fields are filled in. */
+  confirmDisabled?: boolean;
   /** danger for deleting or removing; primary for other important changes. */
   tone?: 'danger' | 'primary';
   onConfirm: () => void;
@@ -51,7 +54,7 @@ export default function ConfirmDialog({
           <button type="button" className="btn" disabled={busy} onClick={onCancel} autoFocus>
             Cancel
           </button>
-          <button type="button" className={`btn ${tone}`} disabled={busy} onClick={onConfirm}>
+          <button type="button" className={`btn ${tone}`} disabled={busy || confirmDisabled} onClick={onConfirm}>
             {busy && busyLabel ? busyLabel : confirmLabel}
           </button>
         </div>

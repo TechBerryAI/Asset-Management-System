@@ -228,7 +228,7 @@ def test_lifespan_retries_then_validates_revision_before_writes(monkeypatch: pyt
     asyncio.run(_enter())
 
     assert engine.connect_calls == 3
-    assert calls == ["schema", "seed", "health", "locations", "daily"]
+    assert calls == ["schema", "seed", "health", "locations", "daily", "daily"]  # health job and email job
     assert engine.connection.rolled_back is True
     assert engine.connection.committed is False
 

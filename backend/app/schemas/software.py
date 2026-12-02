@@ -154,11 +154,19 @@ class SubscriptionBase(BaseModel):
     contract_reference: str | None = Field(None, max_length=255)
     purchase_order_reference: str | None = Field(None, max_length=255)
     notes: str | None = None
+    cost_owner_department: str | None = Field(None, max_length=100)
+    onboarded_on: date | None = None
 
     @field_validator("plan_name", mode="before")
     @classmethod
     def clean_plan(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("cost_owner_department", mode="before")
+    @classmethod
+    def clean_department(cls, value: object) -> object:
+        cleaned = _blank_to_none(value)
+        return cleaned.strip() if isinstance(cleaned, str) else cleaned
 
     @field_validator("contract_reference", "purchase_order_reference", "notes", mode="before")
     @classmethod
@@ -210,11 +218,19 @@ class SubscriptionUpdate(BaseModel):
     contract_reference: str | None = Field(None, max_length=255)
     purchase_order_reference: str | None = Field(None, max_length=255)
     notes: str | None = None
+    cost_owner_department: str | None = Field(None, max_length=100)
+    onboarded_on: date | None = None
 
     @field_validator("plan_name", mode="before")
     @classmethod
     def clean_plan(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("cost_owner_department", mode="before")
+    @classmethod
+    def clean_department(cls, value: object) -> object:
+        cleaned = _blank_to_none(value)
+        return cleaned.strip() if isinstance(cleaned, str) else cleaned
 
     @field_validator("contract_reference", "purchase_order_reference", "notes", mode="before")
     @classmethod
@@ -295,6 +311,8 @@ class SubscriptionOut(BaseModel):
     contract_reference: str | None = None
     purchase_order_reference: str | None = None
     notes: str | None = None
+    cost_owner_department: str | None = None
+    onboarded_on: date | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

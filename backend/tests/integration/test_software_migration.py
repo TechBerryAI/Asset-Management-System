@@ -320,7 +320,7 @@ def test_upgrade_adds_only_software_objects_and_leaves_hardware_unchanged(migrat
     before = _hardware_snapshot(migration_engine)
     assert "assets" in before["tables"] and "employees" in before["tables"]
 
-    _assert_ok(_alembic("upgrade", "head"))
+    _assert_ok(_alembic("upgrade", HEAD))
 
     assert _version(migration_engine) == [HEAD]
     objects = _software_objects(migration_engine)
@@ -343,11 +343,11 @@ def test_upgrade_adds_only_software_objects_and_leaves_hardware_unchanged(migrat
 
 @pytest.mark.integration
 def test_second_upgrade_changes_nothing(migration_engine: Engine):
-    _assert_ok(_alembic("upgrade", "head"))
+    _assert_ok(_alembic("upgrade", HEAD))
     software = _software_objects(migration_engine)
     hardware = _hardware_snapshot(migration_engine)
 
-    second = _alembic("upgrade", "head")
+    second = _alembic("upgrade", HEAD)
 
     _assert_ok(second)
     assert "Running upgrade" not in f"{second.stdout}\n{second.stderr}"
@@ -359,7 +359,7 @@ def test_second_upgrade_changes_nothing(migration_engine: Engine):
 @pytest.mark.integration
 def test_downgrade_removes_software_and_keeps_hardware(migration_engine: Engine):
     before = _hardware_snapshot(migration_engine)
-    _assert_ok(_alembic("upgrade", "head"))
+    _assert_ok(_alembic("upgrade", HEAD))
     with migration_engine.begin() as conn:
         vendor_id = conn.execute(text("SELECT id FROM vendors WHERE vendor_code = 'VEN-MIG'")).scalar()
         product_id = conn.execute(
@@ -386,7 +386,7 @@ def test_downgrade_removes_software_and_keeps_hardware(migration_engine: Engine)
     assert _hardware_snapshot(migration_engine) == before
 
     # The revision can be applied again after a downgrade.
-    _assert_ok(_alembic("upgrade", "head"))
+    _assert_ok(_alembic("upgrade", HEAD))
     assert _software_objects(migration_engine)["tables"] == SOFTWARE_TABLES
     with migration_engine.connect() as conn:
         assert conn.execute(text("SELECT COUNT(*) FROM software_products")).scalar() == 0
@@ -408,7 +408,7 @@ def _insert_subscription(conn, product_id: int, seats: int | None) -> int:
 
 @pytest.mark.integration
 def test_migrated_database_enforces_seat_cap_and_one_open_employee(migration_engine: Engine):
-    _assert_ok(_alembic("upgrade", "head"))
+    _assert_ok(_alembic("upgrade", HEAD))
     with migration_engine.begin() as conn:
         product_id = conn.execute(
             text("INSERT INTO software_products (name) VALUES ('Figma') RETURNING id")
@@ -490,7 +490,7 @@ def test_migrated_database_enforces_seat_cap_and_one_open_employee(migration_eng
 
 @pytest.mark.integration
 def test_migrated_database_keeps_history_cost_and_renewal_rows_immutable(migration_engine: Engine):
-    _assert_ok(_alembic("upgrade", "head"))
+    _assert_ok(_alembic("upgrade", HEAD))
     with migration_engine.begin() as conn:
         product_id = conn.execute(
             text("INSERT INTO software_products (name) VALUES ('Figma') RETURNING id")
@@ -548,7 +548,7 @@ def test_incompatible_existing_software_table_aborts_without_changes(migration_e
     with migration_engine.begin() as conn:
         conn.execute(text("CREATE TABLE software_products (id SERIAL PRIMARY KEY)"))
 
-    completed = _alembic("upgrade", "head")
+    completed = _alembic("upgrade", HEAD)
 
     assert completed.returncode != 0
     assert "Cannot apply c7e4a9b2f1d8" in completed.stderr
@@ -561,7 +561,7 @@ def test_incompatible_existing_software_table_aborts_without_changes(migration_e
 
 @pytest.mark.integration
 def test_matching_existing_software_table_is_kept_and_the_rest_is_created(migration_engine: Engine):
-    _assert_ok(_alembic("upgrade", "head"))
+    _assert_ok(_alembic("upgrade", HEAD))
     with migration_engine.begin() as conn:
         product_id = conn.execute(
             text("INSERT INTO software_products (name) VALUES ('Kept') RETURNING id")
@@ -571,7 +571,7 @@ def test_matching_existing_software_table_is_kept_and_the_rest_is_created(migrat
         conn.execute(text("DROP TABLE software_history"))
         conn.execute(text("UPDATE alembic_version SET version_num = :v"), {"v": PARENT})
 
-    _assert_ok(_alembic("upgrade", "head"))
+    _assert_ok(_alembic("upgrade", HEAD))
 
     assert _version(migration_engine) == [HEAD]
     assert _software_objects(migration_engine)["tables"] == SOFTWARE_TABLES

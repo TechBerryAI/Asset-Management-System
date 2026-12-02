@@ -1,8 +1,17 @@
+import {
+  IconAssign,
+  IconDispose,
+  IconFound,
+  IconLost,
+  IconReassign,
+  IconRepair,
+  IconReturnArrow,
+} from '../components/icons';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, downloadFile, fetchAuthorizedBlob, triggerBlobDownload } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { ASSET_CONDITIONS, formatAssetTypeName, formatDisplayDate, formatDisplayDateTime, isLaptopOrDesktopType, todayIsoDate, warrantyPeriodLabel } from '../format';
+import { ASSET_CONDITIONS, formatAssetTypeName, formatDisplayDate, isLaptopOrDesktopType, todayIsoDate, warrantyPeriodLabel } from '../format';
 import DateField from '../components/DateField';
 import AssetHealth from '../components/AssetHealth';
 import AssetSnapshot from '../components/AssetSnapshot';
@@ -14,8 +23,18 @@ import AttachmentDropzone, {
 import PageHeader from '../components/PageHeader';
 import StatusBadge from '../components/StatusBadge';
 import { useSilentRefresh } from '../refresh/useSilentRefresh';
-import type { AssetAttachment, AssetDetail as AssetDetailType, AssetHealth as AssetHealthType, AssetSpec, Employee } from '../types';
+import type { AssetAttachment, AssetDetail as AssetDetailType, AssetHealth as AssetHealthType, AssetSpec, AuditRecord, Employee, Inspection } from '../types';
+import AuditTimeline from '../components/AuditTimeline';
+import {
+  ConditionCheckField,
+  InspectionCompareView,
+  InspectionSummary,
+  saveCondition,
+  type ConditionDraft,
+} from '../components/ConditionCheck';
 import ModuleLink from '../components/ModuleLink';
+import AssetRequests from '../components/AssetRequests';
+import SourceInvoice from '../components/SourceInvoice';
 import { useNotice } from '../notice/NoticeContext';
 import AccessoryFields from '../components/AccessoryFields';
 import { accessoriesFromForm, accessoryResult, formatAccessories } from '../accessories';
@@ -161,10 +180,36 @@ export default function AssetDetail() {
   const [editMembers, setEditMembers] = useState(false);
   const [savingMembers, setSavingMembers] = useState(false);
   const [showAllHistory, setShowAllHistory] = useState(false);
+  const [audit, setAudit] = useState<AuditRecord[] | null>(null);
+  const [auditError, setAuditError] = useState('');
+  // Condition check taken inside the open action window (return, repair, dump).
+  const [check, setCheck] = useState<ConditionDraft | null>(null);
+  const [inspections, setInspections] = useState<Inspection[] | null>(null);
+  const [compareId, setCompareId] = useState<number | null>(null);
+
+  async function loadInspections() {
+    if (!id) return;
+    try {
+      setInspections(await api<Inspection[]>(`/api/assets/${id}/inspections`));
+    } catch {
+      setInspections([]);
+    }
+  }
+
+  async function loadAudit() {
+    if (!id) return;
+    try {
+      setAudit(await api<AuditRecord[]>(`/api/assets/${id}/history`));
+      setAuditError('');
+    } catch (err) {
+      setAuditError(err instanceof Error ? err.message : 'Could not load the audit trail');
+    }
+  }
 
   // An error belongs to the action window that caused it; opening or closing one starts clean.
   useEffect(() => {
     setError('');
+    setCheck(null);
   }, [modal]);
 
   const teamEmployees = useMemo(
@@ -200,9 +245,19 @@ export default function AssetDetail() {
     });
   }
 
+  async function previewInvoice(importId: number, name: string) {
+    const blob = await fetchAuthorizedBlob(`/api/invoice-imports/${importId}/file`);
+    setPreview((current) => {
+      if (current) URL.revokeObjectURL(current.url);
+      return { name, url: URL.createObjectURL(blob), contentType: blob.type || 'application/pdf' };
+    });
+  }
+
   async function load() {
     const data = await api<AssetDetailType>(`/api/assets/${id}`);
     setAsset(data);
+    void loadAudit();
+    void loadInspections();
   }
 
   async function loadHealth() {
@@ -229,6 +284,7 @@ export default function AssetDetail() {
 
   useEffect(() => {
     setShowAllHistory(false);
+    setAudit(null);
     healthRef.current = null;
     healthRequest.current += 1;
     setHealth(null);
@@ -278,9 +334,13 @@ export default function AssetDetail() {
       return_date: fd.get('return_date'),
       condition: fd.get('condition'),
       remarks: fd.get('remarks') || null,
+      inspection_id: null as number | null,
     };
     if (returned) body.accessories = returned;
     try {
+      body.inspection_id =
+        (await saveCondition(check, { assetId: asset.id, stage: 'RETURN', employeeId: asset.current_assignment?.employee_id }))
+          ?.id ?? null;
       const saved = await api<{ missing_accessories?: string[]; unexpected_accessories?: string[] }>(
         '/api/returns',
         {
@@ -386,6 +446,7 @@ export default function AssetDetail() {
     setBusy(true);
     setError('');
     try {
+      const inspection = await saveCondition(check, { assetId: asset.id, stage: 'REPAIR_DISPATCH' });
       await api('/api/repairs', {
         method: 'POST',
         body: JSON.stringify({
@@ -395,6 +456,7 @@ export default function AssetDetail() {
           repair_vendor: fd.get('repair_vendor') || null,
           repair_cost: fd.get('repair_cost') ? Number(fd.get('repair_cost')) : null,
           remarks: fd.get('remarks') || null,
+          inspection_id: inspection?.id ?? null,
         }),
       });
       setModal(null);
@@ -415,6 +477,7 @@ export default function AssetDetail() {
     setBusy(true);
     setError('');
     try {
+      const inspection = await saveCondition(check, { assetId: asset.id, stage: 'DISPOSAL' });
       await api('/api/dump', {
         method: 'POST',
         body: JSON.stringify({
@@ -423,6 +486,7 @@ export default function AssetDetail() {
           reason: fd.get('reason'),
           condition: fd.get('condition') || 'Damaged',
           remarks: fd.get('remarks') || null,
+          inspection_id: inspection?.id ?? null,
         }),
       });
       setModal(null);
@@ -476,6 +540,7 @@ export default function AssetDetail() {
           asset_id: asset.id,
           found_date: fd.get('found_date'),
           condition: fd.get('condition') || null,
+          reason: fd.get('reason') || null,
           remarks: fd.get('remarks') || null,
         }),
       });
@@ -506,6 +571,8 @@ export default function AssetDetail() {
   const specGroups = groupedSpecifications(asset.specifications);
 
   const bills = (asset.attachments || []).filter((row) => row.kind === 'BILL');
+  const sourceInvoice = asset.source_invoice ?? null;
+  const invoiceFileName = `invoice-${(sourceInvoice?.invoice_no || sourceInvoice?.reference_no || 'original').replace(/[^\w.-]+/g, '-')}.pdf`;
   const cards = (asset.attachments || []).filter((row) => row.kind === 'WARRANTY_CARD');
   const assetId = asset.id;
 
@@ -524,9 +591,10 @@ export default function AssetDetail() {
     }));
   }
 
-  const historyNewestFirst = [...asset.history].reverse();
-  const extraHistory = Math.max(0, historyNewestFirst.length - 3);
-  const visibleHistory = showAllHistory ? historyNewestFirst : historyNewestFirst.slice(0, 3);
+  // The audit trail comes newest first; a few show at first and the rest on request.
+  const AUDIT_PREVIEW = 5;
+  const extraAudit = audit ? Math.max(0, audit.length - AUDIT_PREVIEW) : 0;
+  const visibleAudit = audit ? (showAllHistory ? audit : audit.slice(0, AUDIT_PREVIEW)) : [];
   const warrantyTone =
     asset.warranty_status === 'EXPIRED'
       ? 'is-expired'
@@ -579,49 +647,62 @@ export default function AssetDetail() {
           </p>
         </div>
         <div className="action-row">
+          <div className="action-group" data-label="Manage">
           {canAssign && canWrite('assignments') ? (
-            <Link className="btn primary" to={`/assignments?asset_id=${asset.id}`}>
+            <Link className="btn action-btn primary" to={`/assignments?asset_id=${asset.id}`}>
+              <IconAssign />
               Assign
             </Link>
           ) : null}
           {canReturn && canWrite('returns') ? (
-            <button type="button" className="btn" onClick={() => setModal('return')}>
+            <button type="button" className="btn action-btn" onClick={() => setModal('return')}>
+              <IconReturnArrow />
               Return
             </button>
           ) : null}
           {canReassign && canWrite('assignments') ? (
-            <button type="button" className="btn" onClick={() => {
+            <button type="button" className="btn action-btn" onClick={() => {
               setNewEmployeeId('');
               setKind('employee');
               setTeamDepartment('');
               setMemberIds([]);
               setModal('reassign');
             }}>
+              <IconReassign />
               Reassign
             </button>
           ) : null}
           {canRepair && canWrite('repairs') ? (
-            <button type="button" className="btn primary" onClick={() => setModal('repair')}>
+            <button type="button" className="btn action-btn" onClick={() => setModal('repair')}>
+              <IconRepair />
               Repair
             </button>
           ) : null}
+          </div>
+          <div className="action-group" data-label="Record">
           {canMarkFound && canWrite('assets') ? (
-            <button type="button" className="btn primary" onClick={() => setModal('found')}>
+            <button type="button" className="btn action-btn primary" onClick={() => setModal('found')}>
+              <IconFound />
               Mark as found
             </button>
           ) : null}
           {canMarkLost && canWrite('assets') ? (
-            <button type="button" className="btn" onClick={() => setModal('lost')}>
+            <button type="button" className="btn action-btn warn" onClick={() => setModal('lost')}>
+              <IconLost />
               Mark as lost
             </button>
           ) : null}
           {canDump && canWrite('assets') ? (
-            <button type="button" className="btn danger" onClick={() => setModal('dump')}>
-              Dump
+            <button type="button" className="btn action-btn danger-soft" onClick={() => setModal('dump')}>
+              <IconDispose />
+              Dispose asset
             </button>
           ) : null}
+          </div>
         </div>
       </div>
+
+      <AssetRequests assetId={asset.id} />
 
       <div className="asset-overview">
         <section className="panel asset-card">
@@ -845,51 +926,57 @@ export default function AssetDetail() {
         </section>
       ) : null}
 
-      <section className="panel">
+      {inspections && inspections.length > 0 ? (
+        <section className="panel" id="condition-checks">
+          <div className="panel-toolbar">
+            <h2>Condition checks</h2>
+            <span className="muted">{inspections.length} check{inspections.length === 1 ? '' : 's'} with photos</span>
+          </div>
+          <div className="inspection-list">
+            {inspections.slice(0, 6).map((inspection) => (
+              <div key={inspection.id} className="inspection-card">
+                <InspectionSummary inspection={inspection} onOpen={() => setCompareId(inspection.id)} />
+                <button type="button" className="btn compact" onClick={() => setCompareId(inspection.id)}>
+                  Compare with previous
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {compareId ? <InspectionCompareView inspectionId={compareId} onClose={() => setCompareId(null)} /> : null}
+
+      <section className="panel" id="audit-trail">
         <div className="panel-toolbar">
-          <h2>Asset history</h2>
-          {asset.history.length > 0 ? (
-            <span className="muted">{asset.history.length} event{asset.history.length === 1 ? '' : 's'}</span>
+          <h2>Audit trail</h2>
+          {audit && audit.length > 0 ? (
+            <span className="muted">
+              {audit.length} record{audit.length === 1 ? '' : 's'}
+            </span>
           ) : null}
         </div>
-        {asset.history.length === 0 ? (
-          <p className="muted">No history recorded yet.</p>
-        ) : (
+        {auditError ? <div className="alert error">{auditError}</div> : null}
+        {audit === null && !auditError ? <p className="muted">Loading audit trail…</p> : null}
+        {audit ? (
           <>
-            <div className={`timeline-scroll${showAllHistory && extraHistory > 0 ? ' is-expanded' : ''}`}>
-              <ol className="timeline">
-                {visibleHistory.map((h) => (
-                  <li key={h.id}>
-                    <div className="timeline-body">
-                      <div className="timeline-meta">
-                        <strong>{h.action.replaceAll('_', ' ')}</strong>
-                        <span className="timeline-date">
-                          {h.timestamp ? formatDisplayDateTime(h.timestamp) : '—'}
-                        </span>
-                      </div>
-                      <p>{h.description}</p>
-                      {h.performed_by ? (
-                        <small className="muted">
-                          by {h.performed_by}
-                          {h.performed_by_email ? ` (${h.performed_by_email})` : ''}
-                        </small>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ol>
+            <p className="muted warranty-hint">
+              Every change with who made it, old and new values and the reason. Times are IST. Records cannot be
+              edited or deleted.
+            </p>
+            <div className={`timeline-scroll${showAllHistory && extraAudit > 0 ? ' is-expanded' : ''}`}>
+              <AuditTimeline records={visibleAudit} />
             </div>
-            {extraHistory > 0 ? (
+            {extraAudit > 0 ? (
               <button
                 type="button"
                 className="btn compact timeline-more"
                 onClick={() => setShowAllHistory((open) => !open)}
               >
-                {showAllHistory ? 'Show less' : `Show more (${extraHistory} more)`}
+                {showAllHistory ? 'Show less' : `Show more (${extraAudit} more)`}
               </button>
             ) : null}
           </>
-        )}
+        ) : null}
       </section>
 
       <section className="panel attachment-section" id="attachments">
@@ -897,6 +984,21 @@ export default function AssetDetail() {
         <p className="muted warranty-hint">
           Open a bill or warranty card here, or download a copy. Use Edit details to add or remove files.
         </p>
+        {sourceInvoice ? (
+          <SourceInvoice
+            invoice={sourceInvoice}
+            onView={() =>
+              previewInvoice(sourceInvoice.import_id, invoiceFileName).catch((err) =>
+                setError(err instanceof Error ? err.message : 'View failed'),
+              )
+            }
+            onDownload={() =>
+              downloadFile(`/api/invoice-imports/${sourceInvoice.import_id}/file`, invoiceFileName).catch((err) =>
+                setError(err instanceof Error ? err.message : 'Download failed'),
+              )
+            }
+          />
+        ) : null}
         <div className="attachment-grid">
           <AttachmentDropzone
             title="Purchase bills"
@@ -940,6 +1042,13 @@ export default function AssetDetail() {
                   Remarks
                   <textarea name="remarks" rows={3} />
                 </label>
+                <ConditionCheckField
+                  assetId={asset.id}
+                  stage="RETURN"
+                  employeeId={asset.current_assignment?.employee_id ?? null}
+                  value={check}
+                  onChange={setCheck}
+                />
                 <div className="form-actions">
                   <button type="button" className="btn" onClick={() => setModal(null)}>
                     Cancel
@@ -1024,6 +1133,7 @@ export default function AssetDetail() {
                   Remarks
                   <textarea name="remarks" rows={2} />
                 </label>
+                <ConditionCheckField assetId={asset.id} stage="REPAIR_DISPATCH" value={check} onChange={setCheck} />
                 <div className="form-actions">
                   <button type="button" className="btn" onClick={() => setModal(null)}>
                     Cancel
@@ -1037,14 +1147,14 @@ export default function AssetDetail() {
 
             {modal === 'dump' ? (
               <form onSubmit={submitDump}>
-                <h3>Dump asset</h3>
+                <h3>Dispose asset</h3>
                 <p className="alert warning">
-                  Dumping retires this asset for good: it can no longer be assigned, repaired or edited, and this
+                  Disposing of this asset retires it for good: it can no longer be assigned, repaired or edited, and this
                   cannot be undone. Its record and history are kept.
                   {asset.current_assignment ? ' The current assignment will be closed.' : ''}
                 </p>
                 <label>
-                  Dump date
+                  Disposal date
                   <DateField name="dump_date" defaultValue={today} required />
                 </label>
                 <label>
@@ -1063,12 +1173,13 @@ export default function AssetDetail() {
                   Remarks
                   <textarea name="remarks" rows={2} />
                 </label>
+                <ConditionCheckField assetId={asset.id} stage="DISPOSAL" value={check} onChange={setCheck} />
                 <div className="form-actions">
                   <button type="button" className="btn" onClick={() => setModal(null)}>
                     Cancel
                   </button>
                   <button className="btn danger" disabled={busy}>
-                    {busy ? 'Saving…' : 'Confirm dump'}
+                    {busy ? 'Saving…' : 'Confirm disposal'}
                   </button>
                 </div>
               </form>
@@ -1124,6 +1235,15 @@ export default function AssetDetail() {
                     <option>Beyond Repair</option>
                     <option>Obsolete</option>
                   </select>
+                </label>
+                <label>
+                  Reason (required)
+                  <textarea
+                    name="reason"
+                    rows={2}
+                    required
+                    placeholder="Where and how the asset turned up"
+                  />
                 </label>
                 <label>
                   Remarks

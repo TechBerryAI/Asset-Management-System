@@ -1,22 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from '../api/client';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import type { ModuleKey } from '../types';
+import { navTarget, visibleNav } from '../navigation';
 import BrandLogo from './BrandLogo';
 import SilentRefreshHost from '../refresh/SilentRefreshHost';
-
-const links: { to: string; label: string; end?: boolean; module?: ModuleKey }[] = [
-  { to: '/', label: 'Dashboard', end: true, module: 'dashboard' },
-  { to: '/employees', label: 'Employees', module: 'employees' },
-  { to: '/vendors', label: 'Vendors', module: 'vendors' },
-  { to: '/assets', label: 'Assets', module: 'assets' },
-  { to: '/software', label: 'Software', module: 'software' },
-  { to: '/assignments', label: 'Assignments', module: 'assignments' },
-  { to: '/repairs', label: 'Repairs', module: 'repairs' },
-  { to: '/returns', label: 'Returns', module: 'returns' },
-  { to: '/reports', label: 'Reports', module: 'reports' },
-  { to: '/settings', label: 'Settings' },
-];
 
 function IconMenu() {
   return (
@@ -29,7 +17,22 @@ function IconMenu() {
 export default function Layout() {
   const { logout, canRead } = useAuth();
   const navigate = useNavigate();
-  const visible = links.filter((link) => !link.module || canRead(link.module));
+  const groups = visibleNav(canRead);
+  // Requests waiting for this person's approval, shown beside Approvals.
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const check = () =>
+      api<{ count: number }>('/api/approvals/waiting/count', { headers: { 'X-Session-Activity': 'background' } })
+        .then((r) => alive && setWaiting(r.count))
+        .catch(() => undefined);
+    void check();
+    const timer = window.setInterval(check, 60_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     const stored = localStorage.getItem('ams-sidebar');
     if (stored === 'hidden') return false;
@@ -66,17 +69,30 @@ export default function Layout() {
             <IconMenu />
           </button>
         </div>
-        <nav>
-          {visible.map((link) => (
-            <NavLink
-              key={link.to}
-              to={link.to}
-              end={link.end}
-              className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-              onClick={onNavClick}
-            >
-              {link.label}
-            </NavLink>
+        <nav aria-label="Main">
+          {groups.map((group, index) => (
+            <div key={group.label ?? `group-${index}`} className="nav-group" role="group" aria-label={group.label ?? undefined}>
+              {group.label ? <span className="nav-group-label">{group.label}</span> : null}
+              {group.items.map((link) => {
+                const to = navTarget(link, canRead);
+                return (
+                  <NavLink
+                    key={link.to}
+                    to={to}
+                    end={link.end}
+                    className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+                    onClick={onNavClick}
+                  >
+                    {link.label}
+                    {link.to === '/approvals' && waiting > 0 ? (
+                      <span className="count-pill" aria-label={`${waiting} waiting for you`}>
+                        {waiting}
+                      </span>
+                    ) : null}
+                  </NavLink>
+                );
+              })}
+            </div>
           ))}
         </nav>
         <button

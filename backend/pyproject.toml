@@ -40,6 +40,7 @@ dependencies = [
     "psycopg2-binary==2.9.10",
     "openpyxl==3.1.5",
     "reportlab==4.2.5",
+    "pypdf==5.1.0",
 ]
 
 [project.optional-dependencies]
@@ -73,6 +74,8 @@ markers = [
     "unit: Unit tests for services and helpers",
     "integration: API integration tests",
     "lifecycle: End-to-end asset lifecycle tests",
+    "photo_rules: Run with the production photo requirements switched on",
+    "approval_rules: Run with the production disposal-approval rule switched on",
 ]
 filterwarnings = [
     "ignore::DeprecationWarning",

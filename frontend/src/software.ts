@@ -38,6 +38,8 @@ export const PRODUCT_STATUS_OPTIONS = ['ACTIVE', 'INACTIVE'] as const;
 
 /** Common categories for the product form dropdown. */
 export const CATEGORY_OPTIONS = [
+  // AI tools show on the AI spend dashboard.
+  'AI',
   'Productivity',
   'Collaboration',
   'Security',

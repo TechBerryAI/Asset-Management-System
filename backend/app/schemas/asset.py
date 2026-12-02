@@ -114,6 +114,16 @@ class AttachmentOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class SourceInvoiceOut(BaseModel):
+    """The invoice an asset was registered from (Assets → Add asset → From an invoice PDF)."""
+
+    import_id: int
+    reference_no: str | None = None
+    invoice_no: str | None = None
+    invoice_date: date | None = None
+    vendor_name: str | None = None
+
+
 class AssetCreate(BaseModel):
     asset_type_id: int
     custom_asset_type_name: str | None = None
@@ -160,6 +170,9 @@ class AssetCreate(BaseModel):
 
 
 class AssetUpdate(BaseModel):
+    # Required when the edit is sensitive (purchase cost, purchase date or warranty
+    # changed, or the condition made worse). Recorded in the audit trail.
+    change_reason: str | None = Field(default=None, max_length=1000)
     vendor_id: int | None = None
     brand: str | None = None
     model: str | None = None
@@ -339,6 +352,7 @@ class AssetDetail(BaseModel):
     specifications: AssetSpecOut | None = None
     current_assignment: CurrentAssignmentOut | None = None
     attachments: list[AttachmentOut] = []
+    source_invoice: SourceInvoiceOut | None = None
     history: list[HistoryOut] = []
 
 
@@ -363,6 +377,8 @@ def _clean_accessories(value: dict | None) -> dict | None:
 
 
 class AssignRequest(BaseModel):
+    # Condition check with photos taken for this step (plan item 5).
+    inspection_id: int | None = None
     asset_id: int
     kind: Literal["employee", "team"] = "employee"
     employee_id: int | None = None
@@ -429,6 +445,8 @@ class AssignRequest(BaseModel):
 
 
 class ReturnRequest(BaseModel):
+    # Condition check with photos taken for this step (plan item 5).
+    inspection_id: int | None = None
     asset_id: int
     return_date: date
     # None keeps the asset's current condition.
@@ -509,6 +527,8 @@ class UpdateMembersRequest(BaseModel):
 
 
 class RepairCreate(BaseModel):
+    # Condition check with photos taken for this step (plan item 5).
+    inspection_id: int | None = None
     asset_id: int
     repair_date: date
     problem: str
@@ -528,6 +548,8 @@ class RepairCreate(BaseModel):
 
 
 class RepairComplete(BaseModel):
+    # Condition check with photos taken for this step (plan item 5).
+    inspection_id: int | None = None
     returned_date: date
     repair_cost: Decimal | None = Field(default=None, ge=0)
     # Kept for older clients. A repair is cancelled through its own endpoint.
@@ -586,6 +608,8 @@ class RepairUpdate(BaseModel):
 
 
 class DumpRequest(BaseModel):
+    # Condition check with photos taken for this step (plan item 5).
+    inspection_id: int | None = None
     asset_id: int
     dump_date: date
     reason: str
@@ -647,6 +671,8 @@ class LostRequest(BaseModel):
 class FoundRequest(BaseModel):
     asset_id: int
     found_date: date
+    # Why the asset is being marked found (where and how it turned up). Required.
+    reason: str | None = Field(default=None, max_length=1000)
     condition: Literal["New", "Refurbished", "Fair", "Damaged", "Beyond Repair", "Obsolete"] | None = None
     remarks: str | None = None
 

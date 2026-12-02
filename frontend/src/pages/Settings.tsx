@@ -1,19 +1,32 @@
 import { useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { changePassword } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import AccountsPanel from '../components/settings/AccountsPanel';
+import WorkspacePanel from '../components/settings/WorkspacePanel';
+import { WORKSPACE_SECTIONS, type WorkspaceSection } from '../components/settings/sections';
 import { IconEye, IconEyeOff } from '../components/icons';
 import PageHeader from '../components/PageHeader';
 import StatusBadge from '../components/StatusBadge';
 import { useNotice } from '../notice/NoticeContext';
 import { PASSWORD_RULES } from '../format';
 
-type Tab = 'profile' | 'users';
+type Tab = 'profile' | 'users' | WorkspaceSection;
+
+const ADMIN_TABS: { key: Tab; label: string }[] = [
+  { key: 'profile', label: 'Profile' },
+  { key: 'users', label: 'Users' },
+  ...WORKSPACE_SECTIONS,
+];
 
 export default function Settings() {
   const { user, isAdmin } = useAuth();
   const { notify } = useNotice();
-  const [tab, setTab] = useState<Tab>('profile');
+  // The tab is in the address (?tab=email) so other pages can link straight to a section.
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('tab') as Tab | null;
+  const tab: Tab = isAdmin && requested && ADMIN_TABS.some((t) => t.key === requested) ? requested : 'profile';
+  const setTab = (next: Tab) => setParams(next === 'profile' ? {} : { tab: next }, { replace: true });
   const [error, setError] = useState('');
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
@@ -45,29 +58,23 @@ export default function Settings() {
     <div>
       <PageHeader
         title="Settings"
-        subtitle={isAdmin ? 'Your account and workspace users' : 'Your account'}
+        subtitle={isAdmin ? 'Your account, users, and the rules the workspace runs on' : 'Your account'}
       />
 
       {isAdmin ? (
         <div className="settings-tabs" role="tablist" aria-label="Settings sections">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'profile'}
-            className={tab === 'profile' ? 'active' : ''}
-            onClick={() => setTab('profile')}
-          >
-            Profile
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'users'}
-            className={tab === 'users' ? 'active' : ''}
-            onClick={() => setTab('users')}
-          >
-            Users
-          </button>
+          {ADMIN_TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.key}
+              className={tab === t.key ? 'active' : ''}
+              onClick={() => setTab(t.key)}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
       ) : null}
 
@@ -148,8 +155,10 @@ export default function Settings() {
             </div>
           </form>
         </div>
-      ) : (
+      ) : tab === 'users' ? (
         <AccountsPanel />
+      ) : (
+        <WorkspacePanel section={tab} />
       )}
     </div>
   );

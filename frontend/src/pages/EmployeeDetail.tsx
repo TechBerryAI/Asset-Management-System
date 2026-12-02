@@ -125,7 +125,7 @@ export default function EmployeeDetail() {
         </section>
         {showSoftware ? (
           <section className="panel" aria-label="Software allocations">
-            <h2>Software</h2>
+            <h2>Software/Application</h2>
             {softwareError ? (
               <div className="alert error">{softwareError}</div>
             ) : software == null ? (
@@ -136,7 +136,7 @@ export default function EmployeeDetail() {
               <table className="employee-assets-table">
                 <thead>
                   <tr>
-                    <th>Software</th>
+                    <th>Software/Application</th>
                     <th>Plan</th>
                     <th>Allocated as</th>
                     <th>Allocated</th>

@@ -147,6 +147,11 @@ class SoftwareSubscription(Base):
     contract_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
     purchase_order_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Department whose budget pays for this plan (AI spend by department). Falls back to
+    # the product's department when empty.
+    cost_owner_department: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    # When the tool was taken into use, for "tools added this month".
+    onboarded_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

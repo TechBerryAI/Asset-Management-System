@@ -16,10 +16,41 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from app.core.security import decode_access_token
 
 _current_actor: ContextVar[str | None] = ContextVar("current_actor", default=None)
+# Where a change came from for the audit trail: web (a signed-in person), system
+# (scheduled work), or an integration such as tasqberry. None means "decide from the actor".
+_current_source: ContextVar[str | None] = ContextVar("current_source", default=None)
 
 
 def current_actor_email() -> str | None:
     return _current_actor.get()
+
+
+def current_source() -> str | None:
+    return _current_source.get()
+
+
+class acting_as:
+    """Run a block as a named source (and optionally an actor), for integrations and jobs.
+
+    with acting_as("tasqberry"):
+        ...  # audit rows written here carry source="tasqberry"
+    """
+
+    def __init__(self, source: str, actor_email: str | None = None) -> None:
+        self.source = source
+        self.actor_email = actor_email
+        self._tokens: list = []
+
+    def __enter__(self) -> "acting_as":
+        self._tokens.append((_current_source, _current_source.set(self.source)))
+        if self.actor_email is not None:
+            self._tokens.append((_current_actor, _current_actor.set(self.actor_email)))
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        while self._tokens:
+            var, token = self._tokens.pop()
+            var.reset(token)
 
 
 def _bearer_email(scope: Scope) -> str | None:

@@ -100,7 +100,7 @@ def test_moves_into_and_out_of_service_are_not_logged(
     found = client.post(
         "/api/found",
         headers=auth_headers,
-        json={"asset_id": available_asset.id, "found_date": date.today().isoformat()},
+        json={"asset_id": available_asset.id, "found_date": date.today().isoformat(), "reason": "Found in store"},
     )
     assert found.status_code == 200
     assert _stored(db, available_asset.id) == "HEALTHY"
