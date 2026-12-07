@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import { formatIstDateTime } from '../format';
 import { useNotice } from '../notice/NoticeContext';
 import type { EmailDraft, OutboxEmail, Vendor } from '../types';
@@ -121,6 +122,7 @@ export function EmailVendorDialog({
   onSent: () => void;
 }) {
   const { notify } = useNotice();
+  const { isItAdmin } = useAuth();
   const [vendorId, setVendorId] = useState<string>('');
   const [draft, setDraft] = useState<EmailDraft | null>(null);
   const [to, setTo] = useState<string[]>([]);
@@ -250,7 +252,11 @@ export function EmailVendorDialog({
                   ))}
                 </fieldset>
               ) : (
-                <p className="muted">No condition-check photos for this repair to attach.</p>
+                <p className="muted">
+                  {isItAdmin
+                    ? 'No condition-check photos for this repair to attach.'
+                    : 'Condition photos are attached by an IT Admin. This email goes without them.'}
+                </p>
               )}
             </>
           ) : !error ? (

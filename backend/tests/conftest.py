@@ -70,6 +70,7 @@ TABLES_IN_TRUNCATE_ORDER = (
     "software_cost_changes",
     "software_renewal_terms",
     "software_allocations",
+    "software_usage_entries",
     "software_subscriptions",
     "software_products",
     "audit_events",

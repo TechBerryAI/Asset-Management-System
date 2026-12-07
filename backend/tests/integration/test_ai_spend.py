@@ -140,6 +140,36 @@ def test_breakdowns_by_tool_department_and_trend(client: TestClient, auth_header
 
 
 @pytest.mark.integration
+def test_yearly_totals_do_not_lose_paise_to_monthly_rounding(
+    client: TestClient, auth_headers: dict, vendor_a: Vendor, db: Session
+):
+    # Each plan costs 40,000 a year, which rounds to 3,333.33 a month.
+    yearly = _tool(db, vendor_a, "Yearly Tool", "AI", "Development")
+    yearly_plan = _plan(
+        db, yearly, billing_cycle="ANNUAL", seat_count=4, unit_price=None, period_cost=Decimal("40000")
+    )
+    quarterly = _tool(db, vendor_a, "Quarterly Tool", "AI", "Development")
+    _plan(db, quarterly, billing_cycle="QUARTERLY", seat_count=4, unit_price=None, period_cost=Decimal("10000"))
+
+    detail = client.get(f"/api/software/products/{yearly.id}", headers=auth_headers).json()
+    sub = next(s for s in detail["subscriptions"] if s["id"] == yearly_plan.id)
+    assert Decimal(sub["monthly_recurring"]) == Decimal("3333.33")
+    assert Decimal(sub["annualized_recurring"]) == Decimal("40000.00")
+
+    inr = next(t for t in client.get("/api/ai-spend/summary", headers=auth_headers).json()["totals"] if t["currency"] == "INR")
+    assert Decimal(inr["monthly"]) == Decimal("6666.66")
+    assert Decimal(inr["annual"]) == Decimal("80000.00")
+    tools = client.get("/api/ai-spend/by-tool", headers=auth_headers).json()
+    assert {t["product_name"]: Decimal(t["annual_cost"]) for t in tools} == {
+        "Yearly Tool": Decimal("40000.00"),
+        "Quarterly Tool": Decimal("40000.00"),
+    }
+    departments = client.get("/api/ai-spend/by-department", headers=auth_headers).json()
+    development = next(d for d in departments if d["department"] == "Development")
+    assert Decimal(development["annual_cost"]) == Decimal("80000.00")
+
+
+@pytest.mark.integration
 def test_new_ai_tool_appears_immediately(client: TestClient, auth_headers: dict, vendor_a: Vendor, db: Session):
     before = client.get("/api/ai-spend/summary", headers=auth_headers).json()["active_tools"]
     product = client.post(
@@ -189,7 +219,17 @@ def test_excel_export_has_every_section(client: TestClient, auth_headers: dict, 
     response = client.get("/api/ai-spend/export", headers=auth_headers)
     assert response.status_code == 200
     book = load_workbook(BytesIO(response.content))
-    assert book.sheetnames == ["Summary", "By tool", "By department", "Renewals (30 days)", "Monthly trend"]
+    assert book.sheetnames == [
+        "Summary",
+        "By tool",
+        "By department",
+        "Renewals (30 days)",
+        "Monthly trend",
+        "Usage and API",
+        "One-time charges",
+        "Not counted yet",
+        "Alerts",
+    ]
     tools = [row[0].value for row in book["By tool"].iter_rows(min_row=2)]
     assert "ChatGPT" in tools and "Figma" not in tools
 

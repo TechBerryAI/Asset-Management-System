@@ -10,7 +10,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.access import can_write, is_admin
+from app.core.access import FORBIDDEN_IT_ADMIN, can_write, is_admin, is_it_admin
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_admin, require_read, require_write
 from app.models.asset import Asset, AssetRepair
@@ -202,7 +202,8 @@ def repair_email_draft(
 ):
     repair = _repair(db, repair_id)
     vendor = _vendor(db, vendor_id, repair.repair_vendor)
-    photos = _repair_photos(db, repair)
+    # Condition photos are IT Admin evidence: anyone else is not shown them and cannot attach them.
+    photos = _repair_photos(db, repair) if is_it_admin(current_user) else []
     context = mailer.repair_context(db, repair, vendor, sender_name=current_user.full_name, photo_count=len(photos))
     subject, body = mailer.rendered(db, "REPAIR_REQUEST", context)
     to, cc = mailer.vendor_addresses(vendor, "repair") if vendor else ([], [])
@@ -231,6 +232,8 @@ def email_repair_vendor(
     repair = _repair(db, repair_id)
     vendor = _vendor(db, body.vendor_id)
     to, cc = mailer.check_recipients(db, vendor, body.to, body.cc)
+    if body.attachment_file_ids and not is_it_admin(current_user):
+        raise HTTPException(status_code=403, detail=FORBIDDEN_IT_ADMIN)
     allowed_files = {p.id for p in _repair_photos(db, repair)}
     if set(body.attachment_file_ids) - allowed_files:
         raise HTTPException(status_code=400, detail="Only this repair's condition-check photos can be attached")
@@ -250,6 +253,7 @@ def email_repair_vendor(
         expects_reply=body.expects_reply,
         created_by=current_user.full_name,
         created_by_email=current_user.email,
+        created_by_user_id=current_user.id,
     )
     db.commit()
     row = mailer.send_now(db, row)
@@ -257,26 +261,19 @@ def email_repair_vendor(
 
 
 @router.get("/repairs/{repair_id}/emails", response_model=list[OutboxOut])
-def repair_emails(repair_id: int, db: Session = Depends(get_db), _: User = Depends(require_read("repairs"))):
-    rows = (
-        db.query(EmailOutbox)
-        .filter(EmailOutbox.related_type == "repair", EmailOutbox.related_id == repair_id)
-        .order_by(EmailOutbox.created_at.desc(), EmailOutbox.id.desc())
-        .all()
-    )
-    return _outs(db, rows)
+def repair_emails(repair_id: int, db: Session = Depends(get_db), user: User = Depends(require_read("repairs"))):
+    query = db.query(EmailOutbox).filter(EmailOutbox.related_type == "repair", EmailOutbox.related_id == repair_id)
+    if not is_admin(user):
+        query = query.filter(EmailOutbox.kind != "ALERT")  # a failure alert belongs to the person it was sent to
+    return _outs(db, query.order_by(EmailOutbox.created_at.desc(), EmailOutbox.id.desc()).all())
 
 
 @router.get("/vendors/{vendor_id}/emails", response_model=list[OutboxOut])
-def vendor_emails(vendor_id: int, db: Session = Depends(get_db), _: User = Depends(require_read("vendors"))):
-    rows = (
-        db.query(EmailOutbox)
-        .filter(EmailOutbox.vendor_id == vendor_id)
-        .order_by(EmailOutbox.created_at.desc(), EmailOutbox.id.desc())
-        .limit(500)
-        .all()
-    )
-    return _outs(db, rows)
+def vendor_emails(vendor_id: int, db: Session = Depends(get_db), user: User = Depends(require_read("vendors"))):
+    query = db.query(EmailOutbox).filter(EmailOutbox.vendor_id == vendor_id)
+    if not is_admin(user):
+        query = query.filter(EmailOutbox.kind != "ALERT")
+    return _outs(db, query.order_by(EmailOutbox.created_at.desc(), EmailOutbox.id.desc()).limit(500).all())
 
 
 # ------------------------------------------------------------- purchase emails
@@ -291,6 +288,7 @@ def compose_vendor_emails(
     *,
     sender_name: str,
     sender_email: str | None,
+    sender_user_id: int | None = None,
     reference: str | None = None,
 ) -> list[EmailOutbox]:
     """Queue one email per vendor. Shared with the approval workflow (quotation requests)."""
@@ -332,6 +330,7 @@ def compose_vendor_emails(
             expects_reply=body.template_code != "PURCHASE_ORDER",
             created_by=sender_name,
             created_by_email=sender_email,
+            created_by_user_id=sender_user_id,
             row_id=row_id,
         )
         rows.append(row)
@@ -340,7 +339,7 @@ def compose_vendor_emails(
 
 @router.post("/email/compose", response_model=list[OutboxOut], status_code=201)
 def compose(body: ComposeRequest, db: Session = Depends(get_db), current_user: User = Depends(require_write("vendors"))):
-    rows = compose_vendor_emails(db, body, sender_name=current_user.full_name, sender_email=current_user.email)
+    rows = compose_vendor_emails(db, body, sender_name=current_user.full_name, sender_email=current_user.email, sender_user_id=current_user.id)
     db.commit()
     if body.send:
         rows = [mailer.send_now(db, row) for row in rows]
@@ -360,6 +359,8 @@ def _outbox_row(db: Session, email_id: int) -> EmailOutbox:
 def _may_act(user: User, row: EmailOutbox) -> None:
     if is_admin(user):
         return
+    if row.kind == "ALERT":
+        raise HTTPException(status_code=403, detail="Failure alerts can only be handled by an Admin.")
     module = "repairs" if row.related_type == "repair" else "vendors"
     if not can_write(user, module):
         raise HTTPException(status_code=403, detail="You do not have write access to this module.")

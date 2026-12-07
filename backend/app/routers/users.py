@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api/users", tags=["users"])
 
 LAST_ADMIN = "At least one active Admin is required. Make another account Admin first."
 OWN_ROLE_OR_STATUS = "You cannot change your own role or status. Ask another Admin to do it."
+OWN_DEPARTMENT = "You cannot change your own department. Ask another Admin to do it."
 OWN_ACCOUNT_DELETE = "You cannot delete your own account."
 ALLOWED_ROLES = {ADMIN_ROLE, USER_ROLE}
 
@@ -147,6 +148,10 @@ def update_user(
 
     if changes_access and user.id == current_user.id:
         raise HTTPException(status_code=400, detail=OWN_ROLE_OR_STATUS)
+    # The department decides who may place orders and handle photo evidence, so an Admin
+    # cannot move themselves into (or out of) one. Another Admin makes the change.
+    if "department" in data and data["department"] != user.department and user.id == current_user.id:
+        raise HTTPException(status_code=400, detail=OWN_DEPARTMENT)
     if _is_active_admin(user) and not (next_role == ADMIN_ROLE and next_active):
         _require_another_active_admin(db, user)
 

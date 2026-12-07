@@ -353,9 +353,12 @@ def test_who_can_place_an_order_is_decided_by_the_it_admin_department_alone(clie
     assert decide(client, chain, "manohar", req["id"]).status_code == 200
     order = f"/api/approvals/{req['id']}/order"
     body = {"order_reference": "PO-9"}
-    for who in ("rahul", "nikhil", "chetan", "manohar", "vrinda", "janavi"):
+    for who in ("rahul", "nikhil", "chetan", "manohar", "vrinda"):
         assert client.post(order, headers=chain[who]["headers"], json=body).status_code == 403, who
         assert client.get(f"/api/approvals/{req['id']}", headers=chain[who]["headers"]).json()["can_order"] is False
+    # Janavi (HR, on no stage) cannot place orders either, and cannot even open the request.
+    assert client.post(order, headers=chain["janavi"]["headers"], json=body).status_code == 403
+    assert client.get(f"/api/approvals/{req['id']}", headers=chain["janavi"]["headers"]).status_code == 403
     # An ordinary Admin (role Admin, no department) cannot place orders, and is not shown the control.
     refused = client.post(order, headers=chain["admin"]["headers"], json=body)
     assert refused.status_code == 403 and "IT Admin" in refused.json()["detail"]

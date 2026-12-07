@@ -29,7 +29,7 @@ import {
   ConditionCheckField,
   InspectionCompareView,
   InspectionSummary,
-  saveCondition,
+  conditionPayload,
   type ConditionDraft,
 } from '../components/ConditionCheck';
 import ModuleLink from '../components/ModuleLink';
@@ -160,7 +160,7 @@ function groupedSpecifications(spec: AssetSpec | null) {
 
 export default function AssetDetail() {
   const { id } = useParams();
-  const { canRead, canWrite } = useAuth();
+  const { canRead, canWrite, isItAdmin } = useAuth();
   const { notify } = useNotice();
   const [asset, setAsset] = useState<AssetDetailType | null>(null);
   const [health, setHealth] = useState<AssetHealthType | null>(null);
@@ -189,6 +189,11 @@ export default function AssetDetail() {
 
   async function loadInspections() {
     if (!id) return;
+    // Condition photos are IT Admin evidence; nobody else asks for them.
+    if (!isItAdmin) {
+      setInspections([]);
+      return;
+    }
     try {
       setInspections(await api<Inspection[]>(`/api/assets/${id}/inspections`));
     } catch {
@@ -338,9 +343,10 @@ export default function AssetDetail() {
     };
     if (returned) body.accessories = returned;
     try {
-      body.inspection_id =
-        (await saveCondition(check, { assetId: asset.id, stage: 'RETURN', employeeId: asset.current_assignment?.employee_id }))
-          ?.id ?? null;
+      Object.assign(
+        body,
+        await conditionPayload(check, { assetId: asset.id, stage: 'RETURN', employeeId: asset.current_assignment?.employee_id }),
+      );
       const saved = await api<{ missing_accessories?: string[]; unexpected_accessories?: string[] }>(
         '/api/returns',
         {
@@ -446,7 +452,7 @@ export default function AssetDetail() {
     setBusy(true);
     setError('');
     try {
-      const inspection = await saveCondition(check, { assetId: asset.id, stage: 'REPAIR_DISPATCH' });
+      const evidence = await conditionPayload(check, { assetId: asset.id, stage: 'REPAIR_DISPATCH' });
       await api('/api/repairs', {
         method: 'POST',
         body: JSON.stringify({
@@ -456,7 +462,7 @@ export default function AssetDetail() {
           repair_vendor: fd.get('repair_vendor') || null,
           repair_cost: fd.get('repair_cost') ? Number(fd.get('repair_cost')) : null,
           remarks: fd.get('remarks') || null,
-          inspection_id: inspection?.id ?? null,
+          ...evidence,
         }),
       });
       setModal(null);
@@ -477,7 +483,7 @@ export default function AssetDetail() {
     setBusy(true);
     setError('');
     try {
-      const inspection = await saveCondition(check, { assetId: asset.id, stage: 'DISPOSAL' });
+      const evidence = await conditionPayload(check, { assetId: asset.id, stage: 'DISPOSAL' });
       await api('/api/dump', {
         method: 'POST',
         body: JSON.stringify({
@@ -486,7 +492,7 @@ export default function AssetDetail() {
           reason: fd.get('reason'),
           condition: fd.get('condition') || 'Damaged',
           remarks: fd.get('remarks') || null,
-          inspection_id: inspection?.id ?? null,
+          ...evidence,
         }),
       });
       setModal(null);

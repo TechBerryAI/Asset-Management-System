@@ -3,7 +3,7 @@ retries, reminders when a vendor does not reply, and escalation to the IT admin.
 
 Every email is a row in email_outbox before it is sent, so nothing is lost when the
 mail server is down: a failed send is retried (3 attempts), then marked FAILED and
-the IT admin is alerted. Each step is written to the audit trail.
+the person who sent it, and nobody else, is told. Each step is written to the audit trail.
 """
 
 from __future__ import annotations
@@ -172,11 +172,19 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
         ),
     },
     "SEND_FAILED": {
-        "name": "Email could not be sent (internal)",
-        "subject": "[{{reference}}] Email could not be sent",
+        "name": "Email could not be sent (to the person who sent it)",
+        "subject": "{{email_label}} Email Failed",
         "body": (
-            "The email \"{{original_subject}}\" to {{to}} could not be sent after {{attempts}} attempts.\n\n"
-            "Last error: {{error}}\n\nOpen Settings > Email > Outbox to retry it.\n\n"
+            "Your {{email_label}} email could not be sent.\n\n"
+            "Reference: {{reference}}\n"
+            "Vendor: {{vendor_name}}\n"
+            "Sent to: {{to}}\n"
+            "Email: {{original_subject}}\n"
+            "Failed at: {{failed_at}} (after {{attempts}} attempts)\n"
+            "Reason: {{error}}\n\n"
+            "Please check the vendor's email address and the SMTP settings, then send it again from the "
+            "application (the email history of the request, or Settings > Email > Outbox > Retry).\n\n"
+            "You are receiving this because you sent the email. Nobody else was told.\n\n"
             "Asset Management System"
         ),
     },
@@ -398,6 +406,7 @@ def queue(
     expects_reply: bool = False,
     created_by: str | None = None,
     created_by_email: str | None = None,
+    created_by_user_id: int | None = None,
     row_id: int | None = None,
 ) -> EmailOutbox:
     row = EmailOutbox(
@@ -420,6 +429,7 @@ def queue(
         expects_reply=expects_reply,
         created_by=created_by,
         created_by_email=created_by_email,
+        created_by_user_id=created_by_user_id,
     )
     db.add(row)
     db.flush()
@@ -481,7 +491,7 @@ def attempt(db: Session, row: EmailOutbox, config: SmtpConfig | None = None, *, 
             reply_to=row.created_by_email,
         )
     except MailError as exc:
-        row.last_error = str(exc)[:1000]
+        row.last_error = _safe_error(str(exc))  # no credential is ever kept with the error
         if row.attempts >= MAX_ATTEMPTS:
             row.status = "FAILED"
             row.next_attempt_at = None
@@ -512,22 +522,84 @@ def _it_admin(db: Session) -> str:
     return (get_setting(db, SMTP_KEY, default_smtp()).get("it_admin_email") or "").strip()
 
 
+EMAIL_LABELS = {
+    "PURCHASE_ORDER": "Purchase Order",
+    "QUOTATION_REQUEST": "Quotation Request",
+    "DELIVERY_FOLLOWUP": "Delivery Follow-up",
+    "REPAIR_REQUEST": "Repair Request",
+    "REPAIR_REMINDER": "Vendor Reminder",
+    "VENDOR_REMINDER": "Vendor Reminder",
+}
+_ADDRESS = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]{2,}$")
+_SECRET = re.compile(r"(?i)\b(pass(?:word|wd)?|pwd|secret|token|api[_-]?key|authorization)\b\s*[:=]\s*\S+")
+
+
+def _safe_error(text: str | None) -> str:
+    """The reason for a failure, with anything that looks like a credential taken out and kept short."""
+    cleaned = re.sub(r"\s+", " ", _SECRET.sub(r"\1: [hidden]", (text or "").strip()))
+    return cleaned[:300] or "No details were given"
+
+
 def _alert_failure(db: Session, row: EmailOutbox) -> None:
-    admin = _it_admin(db)
-    if not admin or row.kind in ("ALERT", "TEST"):
+    """Tell the person who sent an email that it failed for good. Only that person; once per failure.
+
+    The recipient is the account saved on the email (created_by_user_id), looked up now, so it can not
+    be chosen by a request. If that person cannot be told, this is written to the audit trail and
+    nobody else is told in their place. A failed alert is never alerted about again.
+    """
+    reference = row.reference_no or f"AM-EML-{row.id:05d}"
+
+    def record(action: str, summary: str, **details: Any) -> None:
+        # Its own audit record, so the outcome of the alert is easy to find next to the failure it follows.
+        log_event(db, action, entity_type="email", entity_id=row.id, scope=("email_alert", row.id), asset_id=row.asset_id, summary=summary, reference_no=row.reference_no, details=details or None, performed_by="System")
+
+    if row.kind == "ALERT":
+        record("EMAIL_FAILURE_ALERT_UNDELIVERED", f"The failure alert {reference} could not be delivered ({_safe_error(row.last_error)}). No further alert is sent.")
         return
-    subject, body = rendered(
-        db,
-        "SEND_FAILED",
-        {
-            "reference": row.reference_no or f"AM-EML-{row.id:05d}",
-            "original_subject": row.subject,
-            "to": row.to_addrs,
-            "attempts": row.attempts,
-            "error": row.last_error,
-        },
+    if row.kind == "TEST" or row.failure_alerted_at is not None:
+        return
+    row.failure_alerted_at = now_utc()
+
+    initiator = db.get(User, row.created_by_user_id) if row.created_by_user_id else None
+    address = (initiator.email or "").strip() if initiator is not None else ""
+    if row.created_by_user_id is None:
+        reason = "no sending user is recorded for this email"
+    elif initiator is None:
+        reason = "the user who sent it no longer exists"
+    elif not initiator.is_active:
+        reason = f"{initiator.full_name} is no longer active"
+    elif not _ADDRESS.match(address):
+        reason = f"{initiator.full_name} has no valid email address"
+    else:
+        reason = ""
+    if reason:
+        record("EMAIL_FAILURE_ALERT_NOT_SENT", f"Failure alert for {reference} not sent: {reason}. Nobody else was told.", reason=reason)
+        return
+
+    vendor = db.get(Vendor, row.vendor_id) if row.vendor_id else None
+    try:
+        subject, body = rendered(
+            db,
+            "SEND_FAILED",
+            {
+                "email_label": EMAIL_LABELS.get(row.template_code or "", "Vendor"),
+                "reference": reference,
+                "vendor_name": vendor.name if vendor else "not available",
+                "to": row.to_addrs,
+                "original_subject": row.subject,
+                "failed_at": now_utc().astimezone(IST).strftime("%d/%m/%Y %H:%M IST"),
+                "attempts": row.attempts,
+                "error": _safe_error(row.last_error),
+            },
+        )
+    except HTTPException:
+        record("EMAIL_FAILURE_ALERT_NOT_SENT", f"Failure alert for {reference} not sent: the failure template is switched off. Nobody else was told.", reason="template off")
+        return
+    alert = queue(
+        db, subject=subject, body=body, to=[address], template_code="SEND_FAILED", kind="ALERT", reference_no=row.reference_no,
+        related_type=row.related_type, related_id=row.related_id, asset_id=row.asset_id, parent_id=row.id, created_by="System",
     )
-    queue(db, subject=subject, body=body, to=[admin], template_code="SEND_FAILED", kind="ALERT", reference_no=row.reference_no, related_type=row.related_type, related_id=row.related_id, asset_id=row.asset_id, parent_id=row.id, created_by="System")
+    record("EMAIL_FAILURE_ALERT_QUEUED", f"Failure alert for {reference} queued to {initiator.full_name}.", alert_email_id=alert.id)
 
 
 def send_now(db: Session, row: EmailOutbox) -> EmailOutbox:
@@ -542,6 +614,7 @@ def retry(db: Session, row: EmailOutbox, by: str) -> EmailOutbox:
         raise HTTPException(status_code=400, detail="Only a failed or queued email can be retried")
     row.status = "QUEUED"
     row.attempts = 0
+    row.failure_alerted_at = None  # a new terminal failure after this retry is reported once more
     row.next_attempt_at = now_utc()
     log_event(db, "EMAIL_RETRY", entity_type="email", entity_id=row.id, scope=("asset", row.asset_id) if row.asset_id else ("email", row.id), asset_id=row.asset_id, summary=f"Retry requested: {row.subject}", reference_no=row.reference_no, performed_by=by)
     db.flush()
@@ -639,7 +712,7 @@ def process_reminders(db: Session) -> int:
         if root.reminder_count < max_reminders:
             code = "REPAIR_REMINDER" if root.related_type == "repair" else "VENDOR_REMINDER"
             subject, body = rendered(db, code, context)
-            queue(db, subject=subject, body=body, to=split_addresses(root.to_addrs), cc=split_addresses(root.cc_addrs), template_code=code, kind="REMINDER", reference_no=root.reference_no, related_type=root.related_type, related_id=root.related_id, asset_id=root.asset_id, vendor_id=root.vendor_id, parent_id=root.id, created_by="System")
+            queue(db, subject=subject, body=body, to=split_addresses(root.to_addrs), cc=split_addresses(root.cc_addrs), template_code=code, kind="REMINDER", reference_no=root.reference_no, related_type=root.related_type, related_id=root.related_id, asset_id=root.asset_id, vendor_id=root.vendor_id, parent_id=root.id, created_by="System", created_by_user_id=root.created_by_user_id)
             root.reminder_count += 1
             root.next_reminder_at = now_utc() + timedelta(days=_reply_days(db, root))
         else:

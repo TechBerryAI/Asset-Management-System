@@ -387,7 +387,7 @@ export default function AccountsPanel() {
                 </select>
               </label>
               {editingSelf ? (
-                <p className="muted full">This is your account. Another Admin must change your role or status.</p>
+                <p className="muted full">This is your account. Another Admin must change your role, status or department.</p>
               ) : null}
               {role === 'Admin' ? (
                 <p className="muted full">Admins have read and write access to every module and manage accounts.</p>

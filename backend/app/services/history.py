@@ -19,6 +19,7 @@ def append_history(
     to_employee_id: int | None = None,
     event_date: date | None = None,
     metadata: dict[str, Any] | None = None,
+    audit_scope: tuple[str, int | None] | None = None,
 ) -> AssetHistory:
     entry = AssetHistory(
         asset_id=asset_id,
@@ -44,5 +45,6 @@ def append_history(
         details=metadata,
         performed_by=performed_by,
         reason=(metadata or {}).get("reason") if isinstance(metadata, dict) else None,
+        scope=audit_scope,
     )
     return entry

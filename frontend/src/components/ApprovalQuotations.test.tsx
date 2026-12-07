@@ -57,6 +57,7 @@ function request(overrides: Partial<ApprovalRequestRow> = {}): ApprovalRequestRo
     ordered_by: null,
     can_quote: true,
     can_order: false,
+    can_complete: false,
     can_resend: false,
     can_reassign: false,
     quoted_amount: null,

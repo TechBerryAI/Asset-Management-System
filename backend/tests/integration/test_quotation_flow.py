@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models.email import EmailOutbox
+from app.models.user import User
 from app.models.vendor import Vendor
 from app.services import notifications
 from tests.fixtures.users import _login_headers
@@ -194,3 +195,33 @@ def test_the_order_needs_a_po_number_and_an_approved_request(client: TestClient,
     _quote(client, it, req["id"], vendors[0], "100.00")
     assert client.post(f"/api/approvals/{req['id']}/order", headers=it, json={"order_reference": "PO-1"}).status_code == 400
     assert client.post(f"/api/approvals/{req['id']}/order", headers=it, json={"order_reference": ""}).status_code == 422
+
+
+def test_a_failed_purchase_order_email_is_reported_only_to_the_it_admin_who_placed_the_order(
+    client: TestClient, team: dict, vendors: list[Vendor], db: Session, mail: FakeMailServer
+):
+    from datetime import timedelta
+
+    it, ops, acc = team["it"], team["ops"], team["acc"]
+    req = _requirement(client, it, vendors[:1])
+    _quote(client, it, req["id"], vendors[0], "118000.00")
+    assert client.post(f"/api/approvals/{req['id']}/submit", headers=it).status_code == 200
+    assert client.post(f"/api/approvals/{req['id']}/approve", headers=ops, json={}).status_code == 200
+    assert client.post(f"/api/approvals/{req['id']}/approve", headers=acc, json={}).status_code == 200
+
+    mail.fail = True  # the mail server is down when the order is placed
+    placed = client.post(f"/api/approvals/{req['id']}/order", headers=it, json={"order_reference": "PO-ALERT-1"})
+    assert placed.status_code == 200, placed.text
+    po = db.query(EmailOutbox).filter(EmailOutbox.template_code == "PURCHASE_ORDER").one()
+    assert po.created_by_user_id == team["ids"]["it"]
+    for _ in range(3):
+        db.query(EmailOutbox).filter(EmailOutbox.status == "QUEUED").update({EmailOutbox.next_attempt_at: notifications.now_utc() - timedelta(seconds=1)})
+        db.commit()
+        notifications.process_due(db)
+    db.expire_all()
+    assert db.get(EmailOutbox, po.id).status == "FAILED"
+    alert = db.query(EmailOutbox).filter(EmailOutbox.kind == "ALERT").one()
+    assert alert.to_addrs == "it@test.com" and alert.subject == "Purchase Order Email Failed"
+    assert "PO-ALERT-1" in alert.body and vendors[0].name in alert.body
+    # Not the approvers, not the vendor, not the other IT users.
+    assert alert.to_addrs not in (vendors[0].sales_email, "ops@test.com", "acc@test.com")

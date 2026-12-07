@@ -100,7 +100,7 @@ function SmtpPanel() {
             {field('from_address', 'Sender address')}
             {field('from_name', 'Sender name')}
             {field('company_name', 'Company name (signature)')}
-            {field('it_admin_email', 'IT admin email (escalations and failures)')}
+            {field('it_admin_email', 'IT admin email (vendor no-reply escalations only)')}
             {field('default_reply_days', 'Days to wait for a vendor reply', 'number')}
             {field('max_reminders', 'Reminders before escalating', 'number')}
           </div>

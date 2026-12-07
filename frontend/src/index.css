@@ -3434,6 +3434,16 @@ a.member-chip:hover {
   flex-wrap: wrap;
 }
 
+.software-assign-hint {
+  margin: 0.4rem 0 0;
+}
+
+/* Sits beside the Team select and lines up with its bottom edge. */
+.software-assign-note {
+  align-self: end;
+  margin: 0 0 0.65rem;
+}
+
 .field-label {
   display: block;
   margin-bottom: 0.35rem;
@@ -4379,6 +4389,51 @@ table.audit-changes .audit-new {
   font-size: 0.85rem;
 }
 
+.panel-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ai-alerts {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.ai-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.7rem;
+  padding: 0.5rem 0.8rem;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+
+.ai-alert.warning {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.ai-alert.critical {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.ai-alert-kind {
+  font-weight: 700;
+  min-width: 7.5rem;
+}
+
+.ai-alert-text {
+  flex: 1 1 18rem;
+}
+
 .monthly-bars {
   position: relative;
 }
@@ -4558,6 +4613,28 @@ table.audit-changes .audit-new {
   flex-wrap: wrap;
   gap: 0.5rem;
   justify-content: center;
+}
+
+.photo-override-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-weight: 600;
+}
+
+.photo-override {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.photo-override textarea {
+  width: 100%;
+}
+
+.photo-override-error {
+  color: var(--danger, #b42318);
 }
 
 .photo-hint {

@@ -81,6 +81,7 @@ function request(overrides: Partial<ApprovalRequestRow> = {}): ApprovalRequestRo
     ordered_by: null,
     can_quote: false,
     can_order: false,
+    can_complete: false,
     can_resend: false,
     can_reassign: false,
     quoted_amount: null,
@@ -231,6 +232,20 @@ describe('Approval detail', () => {
     renderDetail();
     expect(await screen.findByText(/Approved by Nikhil Raut/)).toBeInTheDocument();
     expect(screen.getAllByText(/the first to decide closes this step/).length).toBeGreaterThan(0);
+  });
+
+  it('shows Mark completed only when the server says this person may complete the request', async () => {
+    const ordered = { status: 'APPROVED', can_act: false, stage: 'ORDERED', stage_label: 'Order placed', order_placed_at: '2026-12-01T05:00:00Z' } as const;
+    mockDetail(request({ ...ordered, can_complete: false }));
+    const { unmount } = renderDetail();
+    await screen.findByRole('heading', { name: /AM-APR-00012/ });
+    expect(screen.queryByRole('button', { name: 'Mark completed' })).not.toBeInTheDocument();
+    unmount();
+
+    // The page follows the server's answer, not the Approvals write level it can see (the mock above has none).
+    mockDetail(request({ ...ordered, can_complete: true }));
+    renderDetail();
+    expect(await screen.findByRole('button', { name: 'Mark completed' })).toBeInTheDocument();
   });
 
   it('asks for a reason to reject and correction instructions to send back', async () => {

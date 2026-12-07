@@ -9,14 +9,19 @@ import PageHeader from '../components/PageHeader';
 import StatusBadge from '../components/StatusBadge';
 import { formatIstDateTime } from '../format';
 import { useNotice } from '../notice/NoticeContext';
-import type { AssetType, InvoiceImportRow, InvoiceItem, Vendor } from '../types';
+import type { AssetType, InvoiceImportRow, InvoiceIssue, InvoiceItem, Vendor } from '../types';
 
 type Header = {
   vendor_id: string;
   invoice_no: string;
   invoice_date: string;
+  due_date: string;
   po_number: string;
+  currency: string;
   subtotal: string;
+  cgst: string;
+  sgst: string;
+  igst: string;
   tax_total: string;
   grand_total: string;
 };
@@ -38,8 +43,13 @@ function headerFrom(row: InvoiceImportRow): Header {
     vendor_id: row.vendor_id ? String(row.vendor_id) : '',
     invoice_no: row.invoice_no ?? '',
     invoice_date: row.invoice_date ?? '',
+    due_date: row.due_date ?? '',
     po_number: row.po_number ?? '',
+    currency: row.currency ?? '',
     subtotal: row.subtotal ?? '',
+    cgst: row.cgst ?? '',
+    sgst: row.sgst ?? '',
+    igst: row.igst ?? '',
     tax_total: row.tax_total ?? '',
     grand_total: row.grand_total ?? '',
   };
@@ -102,10 +112,15 @@ export default function InvoiceReview() {
 
   function fieldStatus(field: string) {
     if (!row) return null;
-    if (row.issues.some((i) => i.field === field && i.level === 'error')) return <span className="badge badge-red">Needs fixing</span>;
-    if (row.issues.some((i) => i.field === field && i.level === 'warning') || row.confidence?.[field] === 'low')
+    const about = (i: InvoiceIssue) => i.field === field || Boolean(i.fields?.includes(field));
+    if (row.issues.some((i) => about(i) && i.level === 'error')) return <span className="badge badge-red">Needs fixing</span>;
+    if (row.issues.some((i) => about(i) && i.level === 'warning') || row.confidence?.[field] === 'low')
       return <span className="badge badge-amber">Check</span>;
     if (row.confidence?.[field] === 'high') return <span className="badge badge-green">Read from invoice</span>;
+    // Nothing was read and nothing was typed (an IGST box on a CGST+SGST invoice): say so, rather than "Entered".
+    const typed = String((header as Record<string, string> | null)?.[field] ?? '').trim();
+    if (field !== 'vendor_id' && row.confidence?.[field] === undefined && !typed && !extracted[field])
+      return <span className="badge badge-slate">Not on invoice</span>;
     return <span className="badge badge-slate">Entered</span>;
   }
 
@@ -134,8 +149,13 @@ export default function InvoiceReview() {
           vendor_id: header.vendor_id ? Number(header.vendor_id) : null,
           invoice_no: header.invoice_no.trim() || null,
           invoice_date: header.invoice_date || null,
+          due_date: header.due_date || null,
           po_number: header.po_number.trim() || null,
+          currency: header.currency.trim().toUpperCase() || null,
           subtotal: header.subtotal || null,
+          cgst: header.cgst || null,
+          sgst: header.sgst || null,
+          igst: header.igst || null,
           tax_total: header.tax_total || null,
           grand_total: header.grand_total || null,
           items: items.map((it) => ({ ...it, confidence: undefined, asset_id: undefined, line_no: undefined })),
@@ -185,15 +205,28 @@ export default function InvoiceReview() {
   if (error && !row) return <div className="alert error">{error}</div>;
   if (!row || !header) return <p className="muted">Loading…</p>;
 
-  const headerRows: { field: keyof Header | 'vendor_id'; label: string; type?: string }[] = [
+  const headerRows: { field: keyof Header; label: string; type?: string; maxLength?: number }[] = [
     { field: 'vendor_id', label: 'Vendor' },
     { field: 'invoice_no', label: 'Invoice number' },
     { field: 'invoice_date', label: 'Invoice date', type: 'date' },
+    { field: 'due_date', label: 'Due date', type: 'date' },
     { field: 'po_number', label: 'PO number' },
+    { field: 'currency', label: 'Currency', maxLength: 3 },
     { field: 'subtotal', label: 'Taxable value', type: 'number' },
-    { field: 'tax_total', label: 'Tax', type: 'number' },
+    { field: 'cgst', label: 'CGST', type: 'number' },
+    { field: 'sgst', label: 'SGST', type: 'number' },
+    { field: 'igst', label: 'IGST', type: 'number' },
+    { field: 'tax_total', label: 'Total tax', type: 'number' },
     { field: 'grand_total', label: 'Invoice total', type: 'number' },
   ];
+  const ocrMean = row.extracted?.ocr?.mean ?? null;
+  const alsoRead = [
+    extracted.customer_name ? ['Billed to', `${String(extracted.customer_name)}${extracted.customer_gstin ? ` · ${String(extracted.customer_gstin)}` : ''}`] : null,
+    extracted.payment_terms ? ['Payment terms', String(extracted.payment_terms)] : null,
+    extracted.discount ? ['Discount', String(extracted.discount)] : null,
+    extracted.round_off ? ['Round off', String(extracted.round_off)] : null,
+    ocrMean !== null ? ['Scan read confidence', `${Math.round(ocrMean * 100)}%`] : null,
+  ].filter((pair): pair is string[] => pair !== null);
 
   return (
     <div>
@@ -258,7 +291,7 @@ export default function InvoiceReview() {
               </tr>
             </thead>
             <tbody>
-              {headerRows.map(({ field, label, type }) => (
+              {headerRows.map(({ field, label, type, maxLength }) => (
                 <tr key={field}>
                   <td>{label}</td>
                   <td>
@@ -284,7 +317,8 @@ export default function InvoiceReview() {
                         aria-label={label}
                         type={type ?? 'text'}
                         step={type === 'number' ? '0.01' : undefined}
-                        value={header[field as keyof Header]}
+                        maxLength={maxLength}
+                        value={header[field]}
                         disabled={!editable}
                         onChange={(e) => {
                           setHeader({ ...header, [field]: e.target.value });
@@ -303,6 +337,12 @@ export default function InvoiceReview() {
               ))}
             </tbody>
           </table>
+          {alsoRead.length ? (
+            <p className="muted invoice-extras" data-testid="invoice-extras">
+              Also read from the PDF (not saved as fields):{' '}
+              {alsoRead.map(([name, value]) => `${name}: ${value}`).join(' · ')}
+            </p>
+          ) : null}
           {row.issues.length ? (
             <ul className="issue-list">
               {row.issues.map((issue, i) => (

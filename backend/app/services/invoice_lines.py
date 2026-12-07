@@ -12,8 +12,8 @@ from __future__ import annotations
 import re
 from decimal import Decimal, InvalidOperation
 
-MONEY_CELL = re.compile(r"^(?:Rs\.?|INR|₹)?\s*\d[\d,]*\.\d{1,2}$", re.I)
-MONEY_WHOLE = re.compile(r"^(?:Rs\.?|INR|₹)\s*\d[\d,]*(?:/-)?$|^\d[\d,]*/-$", re.I)
+MONEY_CELL = re.compile(r"^(?:Rs\.?|INR|₹|US\$|\$|USD|€|EUR|£|GBP)?\s*\d[\d,]*\.\d{1,2}$", re.I)
+MONEY_WHOLE = re.compile(r"^(?:Rs\.?|INR|₹|US\$|\$|USD|€|EUR|£|GBP)\s*\d[\d,]*(?:/-)?$|^\d[\d,]*/-$", re.I)
 PERCENT = re.compile(r"^\d{1,2}(?:\.\d+)?\s*%$")
 QTY_CELL = re.compile(r"^(\d{1,5})(?:\s*(?:Nos?\.?|Pcs\.?|Pieces?|Units?|Each|EA|Qty))?\.?$", re.I)
 UNIT_WORD = re.compile(r"Nos?\.?|Pcs\.?|Pieces?|Units?|Each|EA", re.I)
@@ -25,7 +25,7 @@ STOP_LABEL = re.compile(
     re.I,
 )
 NOT_ITEM = re.compile(
-    r"gstin|bill\s*to|ship\s*to|buyer|consignee|address|e-?mail|phone|mobile|tel\b|pan\b|invoice|date|state|place of supply",
+    r"gstin|bill\s*to|ship\s*to|buyer|consignee|address|e-?mail|phone|mobile|\btel\b|\bpan\b|invoice|date|state|place of supply",
     re.I,
 )
 SERIAL_LABEL = re.compile(
@@ -39,7 +39,7 @@ SERIAL_NOISE = {"NUMBER", "NUMBERS", "SERIAL", "SERIALS", "WARRANTY"}
 def money(value: str | None) -> Decimal | None:
     if not value:
         return None
-    cleaned = re.sub(r"(?:Rs\.?|INR|₹|/-)", "", value, flags=re.I).replace(",", "").strip()
+    cleaned = re.sub(r"(?:Rs\.?|INR|₹|US\$|\$|USD|€|EUR|£|GBP|/-)", "", value, flags=re.I).replace(",", "").strip()
     try:
         return Decimal(cleaned).quantize(Decimal("0.01"))
     except (InvalidOperation, ValueError):
@@ -48,6 +48,11 @@ def money(value: str | None) -> Decimal | None:
 
 def is_money(token: str) -> bool:
     return bool(MONEY_CELL.match(token) or MONEY_WHOLE.match(token))
+
+
+def is_amount(token: str) -> bool:
+    """A figure that can be an amount of money. "15.6" (a screen size) has one decimal and no comma: not an amount."""
+    return is_money(token) and not re.fullmatch(r"\d{1,3}\.\d", token)
 
 
 def is_numeric_cell(token: str) -> bool:
@@ -101,7 +106,23 @@ def read_figures(tokens: list[str], region_text: str) -> tuple[int | None, Decim
 # ----------------------------------------------------------------------- blocks
 
 
-_UNIT_OR_CURRENCY = re.compile(r"^(?:Rs\.?|INR|₹|Nos?\.?|Pcs\.?|Pieces?|Units?|Each|EA)$", re.I)
+_UNIT_OR_CURRENCY = re.compile(r"^(?:Rs\.?|INR|₹|US\$|\$|USD|€|EUR|£|GBP|Nos?\.?|Pcs\.?|Pieces?|Units?|Each|EA)$", re.I)
+# "3 Years on-site warranty", "36 months warranty", "Warranty: 1 year": a line about the item above, not a new row.
+WARRANTY_LINE = re.compile(
+    r"^(?:\d{1,2}\s*(?:-|\s)?\s*(?:years?|yrs?|months?)\b.*\bwarranty\b|warranty\b)",
+    re.I,
+)
+# A line that carries on the description of an item whose figures were already read (specification text).
+SPEC_LINE = re.compile(
+    r"^(?:\d+\s*(?:GB|TB)\b|RAM\b|SSD\b|HDD\b|NVMe\b|DDR\d|Windows\b|Win\s*\d|Intel\b|AMD\b|Ryzen\b|Core\b|Apple\s*M\d|\d+(?:\.\d)?\s*(?:inch|\"))",
+    re.I,
+)
+
+
+def drop_row_number(line: str) -> str:
+    """A row number in a cell of its own ("1      Years Warranty ...") is the table's, not part of the text.
+    The rows keep their columns, so a number followed by a wide gap is a cell."""
+    return re.sub(r"^\d{1,3}\s{3,}(?=(?!(?:Nos?|Pcs?|Pieces?|Units?|Each|EA)\b)[A-Za-z])", "", line)
 
 
 def split_row(line: str) -> tuple[str, list[str]]:
@@ -148,9 +169,38 @@ def item_blocks(text: str, is_product) -> list[dict]:
                     break
                 if _starts_item(re.sub(r"^\d{1,3}[.)]?\s+(?=[A-Za-z])", "", nxt), is_product) and len(parts) >= 1 and re.match(r"^\d{1,3}[.)]?\s", nxt):
                     break  # the next numbered row
+                # A row of text that also carries the figures (the cells are centred on the item).
+                nxt = lines[j] = drop_row_number(nxt)
+                text_part, row_figures = split_row(nxt)
+                if row_figures:
+                    if text_part:
+                        parts.append(text_part)
+                    figures = row_figures
+                    j += 1
+                    break
                 parts.append(nxt)
                 j += 1
-        region = [ln for ln in lines[i:j]]
+        else:
+            # The figures came on the item's own row: the rows below may carry on its description.
+            carried = 0
+            while j < len(lines) and carried < 3:
+                nxt = lines[j]
+                bare = re.sub(r"^\d{1,3}[.)]?\s+(?=[A-Za-z])", "", nxt)
+                if (
+                    is_numeric_cell(nxt)
+                    or STOP_LABEL.match(nxt)
+                    or SERIAL_LABEL.match(nxt)
+                    or re.match(r"^\d{1,3}[.)]?\s+[A-Za-z]", nxt)
+                    or re.match(r"^(?:qty|quantity|rate|price|unit|hsn|warranty)\b", nxt, re.I)
+                    or ":" in nxt
+                    or any(is_amount(tok) for tok in nxt.split())
+                ):
+                    break
+                if _starts_item(bare, is_product) and not SPEC_LINE.match(bare):
+                    break
+                parts.append(nxt)
+                j += 1
+                carried += 1
         # Figures: the cells after the description, up to the totals or the next item.
         k = j
         while k < len(lines):
@@ -170,9 +220,29 @@ def item_blocks(text: str, is_product) -> list[dict]:
             if k - j > 3:
                 break
         region_text = "\n".join(lines[i:k])
-        blocks.append({"description": " ".join(parts), "figures": figures, "region": region_text})
+        # What follows the figures up to the next item (serial numbers, a warranty line) belongs to this item.
+        tail: list[str] = []
+        t = k
+        while t < len(lines) and len(tail) < 6:
+            after = lines[t]
+            numbered_row = re.match(r"^\d{1,3}[.)]?\s+[A-Za-z]", after) and not WARRANTY_LINE.match(after)
+            if STOP_LABEL.match(after) or numbered_row or _starts_item(after, is_product):
+                break
+            tail.append(after)
+            t += 1
+        blocks.append({"description": " ".join(parts), "figures": figures, "region": region_text, "tail": "\n".join(tail)})
         i = max(k, i + 1)
-    return blocks
+    # A product word on a line of its own under an item ("Switch", "16 GB RAM, 512 GB SSD") is that item's description
+    # carrying on. It has no figures, so it is not an item; the serial numbers and warranty written under it belong to
+    # the item above.
+    items: list[dict] = []
+    for block in blocks:
+        if items and not block["figures"]:
+            above = items[-1]
+            above["tail"] = "\n".join(part for part in (above["tail"], block["region"], block["tail"]) if part)
+            continue
+        items.append(block)
+    return items
 
 
 # ------------------------------------------------------------ labelled values
@@ -232,7 +302,8 @@ COMPANY_WORDS = re.compile(
 BUYER_CONTEXT = re.compile(r"bill\s*to|buyer|ship\s*to|consignee|sold\s*to|customer|billed\s*to", re.I)
 
 
-TABLE_HEADER = re.compile(r"(?:qty|hsn|rate|amount|description|particulars|s\.?\s*no)", re.I)
+TABLE_HEADER = re.compile(r"\b(?:qty|hsn|rate|amount|description|particulars|s\.?\s*no)\b", re.I)
+BANK_LINE = re.compile(r"\b(?:account|a/c|bank|ifsc|swift|remit|beneficiary)\b", re.I)
 GLUED_COMPANY = re.compile(r"(?:pvtltd|privatelimited|limited|ltd|llp|enterprises|traders|solutions|systems|computers|infotech|technologies)$", re.I)
 
 
@@ -256,6 +327,8 @@ def read_vendor(text: str) -> tuple[str | None, str]:
             break
         if re.match(r"^(?:tax\s*)?invoice\b|^bill\b|^cash\b|^original\b|^duplicate\b", ln, re.I):
             continue
+        if BANK_LINE.search(ln):
+            continue
         if (COMPANY_WORDS.search(ln) or GLUED_COMPANY.search(ln)) and not NOT_ITEM.search(ln) and len(ln) <= 90:
             return re.sub(r"^(?:m/s\.?|from:?)\s*", "", ln, flags=re.I)[:255], "low"
     for ln in lines[:6]:
@@ -266,3 +339,44 @@ def read_vendor(text: str) -> tuple[str | None, str]:
         if re.search(r"[A-Za-z]{3}", ln) and not re.search(r"\d{5,}", ln):
             return ln[:255], "low"
     return None, "low"
+
+
+# ----------------------------------------------------------------------- buyer
+
+# "Bill To", "Billed To", "Invoice To", "Sold To" name the buyer's block by themselves; "Buyer" and "Customer" only
+# when they are a heading ("Buyer:", "Customer Details"), not the start of "Buyer's Order No".
+_BILL_TO = re.compile(
+    r"^(?:(?:bill(?:ed)?\s*to|invoice\s*to|sold\s*to)\b|(?:buyer|customer)(?:\s*details)?(?=\s*[:\-]|\s*$))\s*[:\-]?\s*(.*)$",
+    re.I,
+)
+_GSTIN_IN = re.compile(r"\b(\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d])\b")
+_SEGMENT = re.compile(r"\S+(?: \S+)*")
+
+
+def read_customer(text: str) -> tuple[str | None, str | None]:
+    """(buyer name, buyer GSTIN) from the block under "Bill To". Blocks printed side by side ("Bill To" next to
+    "Ship To") are told apart by their column: the rows keep the place of every piece of text."""
+    rows = text.splitlines()
+    for r, row in enumerate(rows):
+        for label in _SEGMENT.finditer(row):
+            match = _BILL_TO.match(label.group(0))
+            if not match:
+                continue
+            name = match.group(1).strip(" :-") or None
+            gstin = None
+            if name and _GSTIN_IN.search(name):
+                name = None
+            for below in rows[r + 1 : r + 7]:
+                # The piece of text that starts in the label's own column.
+                cell = next((s.group(0) for s in _SEGMENT.finditer(below) if abs(s.start() - label.start()) <= 4), None)
+                if cell is None:
+                    continue
+                found = _GSTIN_IN.search(cell)
+                if found:
+                    gstin = gstin or found.group(1)
+                    continue
+                if name is None and re.search(r"[A-Za-z]{3}", cell) and not NOT_ITEM.search(cell):
+                    name = cell[:255]
+            if name or gstin:
+                return name, gstin
+    return None, None

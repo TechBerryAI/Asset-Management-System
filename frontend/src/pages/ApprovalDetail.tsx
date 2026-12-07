@@ -30,7 +30,7 @@ const ACTION_TEXT: Record<Action, { title: string; button: string; needsComment:
 
 export default function ApprovalDetail() {
   const { id } = useParams();
-  const { user, isAdmin, canWrite } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { notify } = useNotice();
   const [req, setReq] = useState<ApprovalRequestRow | null>(null);
   const [error, setError] = useState('');
@@ -206,7 +206,7 @@ export default function ApprovalDetail() {
                 </button>
               </>
             ) : null}
-            {req.status === 'APPROVED' && (canWrite('approvals') || isAdmin) && (!buys || req.order_placed_at) ? (
+            {req.can_complete ? (
               <button type="button" className="btn" onClick={() => setAction('complete')}>
                 Mark completed
               </button>

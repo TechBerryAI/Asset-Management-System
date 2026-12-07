@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.access import can_read, is_admin
+from app.core.access import can_read, can_write, is_admin
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_admin, require_read, require_write
 from app.models.approval import ApprovalRequest, ApprovalStep
@@ -124,6 +124,7 @@ class RequestOut(BaseModel):
     ordered_by: str | None = None
     can_quote: bool = False
     can_order: bool = False
+    can_complete: bool = False
     can_resend: bool = False
     can_reassign: bool = False
     quoted_amount: Decimal | None = None
@@ -225,7 +226,7 @@ def _out(db: Session, req: ApprovalRequest, user: User) -> RequestOut:
             k: getattr(req, k)
             for k in RequestOut.model_fields
             if hasattr(req, k)
-            and k not in ("steps", "vendor_ids", "can_act", "can_edit", "documents", "quotations", "stage", "stage_label", "can_quote", "can_order", "can_resend", "can_reassign", "quoted_amount")
+            and k not in ("steps", "vendor_ids", "can_act", "can_edit", "documents", "quotations", "stage", "stage_label", "can_quote", "can_order", "can_complete", "can_resend", "can_reassign", "quoted_amount")
         },
         documents=[DocumentOut.model_validate(d, from_attributes=True) for d in _documents(db, req.id)],
         asset_code=req.asset.asset_code if req.asset else None,
@@ -265,6 +266,12 @@ def _out(db: Session, req: ApprovalRequest, user: User) -> RequestOut:
             and req.order_placed_at is None
             and svc.can_place_order(user)
         ),
+        # Mirrors the complete route: Approvals write, and for a purchase the IT Admin department once the order is placed.
+        can_complete=(
+            req.status == "APPROVED"
+            and can_write(user, "approvals")
+            and (svc.can_place_order(user) and req.order_placed_at is not None if req.request_type in svc.BUYS else True)
+        ),
         quoted_amount=(svc.selected_quotation(req).amount if req.request_type in svc.BUYS and svc.selected_quotation(req) else None),
         can_resend=_overdue(req) and (req.requested_by_user_id == user.id or is_admin(user)),
         can_reassign=is_admin(user) and req.status == "PENDING",
@@ -278,6 +285,15 @@ def _overdue(req: ApprovalRequest) -> bool:
 
 def _visible(db: Session, user: User, request_id: int) -> ApprovalRequest:
     req = svc.load(db, request_id)
+    if not svc.can_view(db, user, req, module_read=can_read(user, "approvals")):
+        raise HTTPException(status_code=403, detail="You do not have access to this request.")
+    return req
+
+
+def _locked(db: Session, user: User, request_id: int) -> ApprovalRequest:
+    """Load a request for a change (row-locked), refusing anyone who may not even open it. Opening it is
+    never enough to change it: the service still checks the requester, the stage, the department."""
+    req = svc.load(db, request_id, lock=True)
     if not svc.can_view(db, user, req, module_read=can_read(user, "approvals")):
         raise HTTPException(status_code=403, detail="You do not have access to this request.")
     return req
@@ -299,7 +315,7 @@ def list_requests(
     db: Session = Depends(get_db),
     user: User = Depends(require_read("approvals")),
 ):
-    query = _query(db)
+    query = _query(db).filter(svc.visible_clause(user))
     if asset_id is not None:
         # The asset page lists the requests raised for that asset.
         query = query.filter(ApprovalRequest.asset_id == asset_id)
@@ -406,6 +422,7 @@ def write_settings(body: SettingsIn, db: Session = Depends(get_db), user: User =
 
 @router.post("/approvals", response_model=RequestOut, status_code=201)
 def create(body: RequestIn, db: Session = Depends(get_db), user: User = Depends(require_write("approvals"))):
+    svc.ensure_can_raise(user, body.request_type)
     data = body.model_dump()
     submit_now = data.pop("submit")
     req = svc.create_request(db, data, user)
@@ -437,18 +454,18 @@ def detail(request_id: int, db: Session = Depends(get_db), user: User = Depends(
 
 @router.put("/approvals/{request_id}", response_model=RequestOut)
 def edit(request_id: int, body: RequestPatch, db: Session = Depends(get_db), user: User = Depends(require_write("approvals"))):
-    req = svc.load(db, request_id, lock=True)
+    req = _locked(db, user, request_id)
     return _out(db, svc.update_request(db, req, body.model_dump(exclude_unset=True), user), user)
 
 
 @router.post("/approvals/{request_id}/submit", response_model=RequestOut)
 def submit(request_id: int, db: Session = Depends(get_db), user: User = Depends(require_write("approvals"))):
-    return _out(db, svc.submit(db, svc.load(db, request_id, lock=True), user), user)
+    return _out(db, svc.submit(db, _locked(db, user, request_id), user), user)
 
 
 @router.post("/approvals/{request_id}/approve", response_model=RequestOut)
 def approve(request_id: int, body: Decision, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    req = svc.load(db, request_id, lock=True)
+    req = _locked(db, user, request_id)
     out = _out(db, svc.act(db, req, user, "APPROVED", body.comment), user)
     _send_pending(db, request_id)
     return out
@@ -456,38 +473,38 @@ def approve(request_id: int, body: Decision, db: Session = Depends(get_db), user
 
 @router.post("/approvals/{request_id}/reject", response_model=RequestOut)
 def reject(request_id: int, body: Decision, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return _out(db, svc.act(db, svc.load(db, request_id, lock=True), user, "REJECTED", body.comment), user)
+    return _out(db, svc.act(db, _locked(db, user, request_id), user, "REJECTED", body.comment), user)
 
 
 @router.post("/approvals/{request_id}/send-back", response_model=RequestOut)
 def send_back(request_id: int, body: Decision, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return _out(db, svc.act(db, svc.load(db, request_id, lock=True), user, "SENT_BACK", body.comment), user)
+    return _out(db, svc.act(db, _locked(db, user, request_id), user, "SENT_BACK", body.comment), user)
 
 
 @router.post("/approvals/{request_id}/resend", response_model=RequestOut)
 def resend(request_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return _out(db, svc.resend(db, svc.load(db, request_id, lock=True), user), user)
+    return _out(db, svc.resend(db, _locked(db, user, request_id), user), user)
 
 
 @router.post("/approvals/{request_id}/reassign", response_model=RequestOut)
 def reassign(request_id: int, body: ReassignIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
-    return _out(db, svc.reassign(db, svc.load(db, request_id, lock=True), user, body.user_id, body.comment), user)
+    return _out(db, svc.reassign(db, _locked(db, user, request_id), user, body.user_id, body.comment), user)
 
 
 @router.post("/approvals/{request_id}/cancel", response_model=RequestOut)
 def cancel(request_id: int, body: Decision, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return _out(db, svc.cancel(db, svc.load(db, request_id, lock=True), user, body.comment), user)
+    return _out(db, svc.cancel(db, _locked(db, user, request_id), user, body.comment), user)
 
 
 @router.post("/approvals/{request_id}/complete", response_model=RequestOut)
 def complete(request_id: int, body: Decision, db: Session = Depends(get_db), user: User = Depends(require_write("approvals"))):
-    return _out(db, svc.complete(db, svc.load(db, request_id, lock=True), user, body.comment), user)
+    return _out(db, svc.complete(db, _locked(db, user, request_id), user, body.comment), user)
 
 
 @router.post("/approvals/{request_id}/quotation", response_model=RequestOut)
 def quotation(request_id: int, db: Session = Depends(get_db), user: User = Depends(require_write("approvals"))):
     """Email the chosen vendors a request for quotation (while the request is being prepared)."""
-    req = svc.load(db, request_id, lock=True)
+    req = _locked(db, user, request_id)
     svc.send_quotation(db, req, user)
     _send_pending(db, request_id)
     return _out(db, svc.load(db, request_id), user)
@@ -496,14 +513,14 @@ def quotation(request_id: int, db: Session = Depends(get_db), user: User = Depen
 @router.post("/approvals/{request_id}/quotations", response_model=RequestOut, status_code=201)
 def add_quotation(request_id: int, body: QuotationIn, db: Session = Depends(get_db), user: User = Depends(require_write("approvals"))):
     """Record a quotation received from a vendor."""
-    req = svc.load(db, request_id, lock=True)
+    req = _locked(db, user, request_id)
     svc.add_quotation(db, req, body.model_dump(), user)
     return _out(db, svc.load(db, request_id), user)
 
 
 @router.delete("/approvals/{request_id}/quotations/{quotation_id}", response_model=RequestOut)
 def remove_quotation(request_id: int, quotation_id: int, db: Session = Depends(get_db), user: User = Depends(require_write("approvals"))):
-    req = svc.load(db, request_id, lock=True)
+    req = _locked(db, user, request_id)
     svc.remove_quotation(db, req, quotation_id, user)
     return _out(db, svc.load(db, request_id), user)
 
@@ -511,7 +528,7 @@ def remove_quotation(request_id: int, quotation_id: int, db: Session = Depends(g
 @router.post("/approvals/{request_id}/quotations/{quotation_id}/select", response_model=RequestOut)
 def select_quotation(request_id: int, quotation_id: int, db: Session = Depends(get_db), user: User = Depends(require_write("approvals"))):
     """Recommend this quotation: it is the one the approvers decide on."""
-    req = svc.load(db, request_id, lock=True)
+    req = _locked(db, user, request_id)
     svc.select_quotation(db, req, quotation_id, user)
     return _out(db, svc.load(db, request_id), user)
 
@@ -519,7 +536,7 @@ def select_quotation(request_id: int, quotation_id: int, db: Session = Depends(g
 @router.post("/approvals/{request_id}/order", response_model=RequestOut)
 def place_order(request_id: int, body: OrderIn, db: Session = Depends(get_db), user: User = Depends(require_write("approvals"))):
     """After approval: send the requirement to the chosen vendor and record the order."""
-    req = svc.load(db, request_id, lock=True)
+    req = _locked(db, user, request_id)
     svc.place_order(db, req, user, body.order_reference, body.note)
     _send_pending(db, request_id)
     return _out(db, svc.load(db, request_id), user)
@@ -563,7 +580,7 @@ def upload_document(
 ):
     """Quotes, photos or reports that support a request. Only the requester adds them,
     and only while the request can still be changed."""
-    req = svc.load(db, request_id, lock=True)
+    req = _locked(db, user, request_id)
     if req.requested_by_user_id != user.id:
         raise HTTPException(status_code=403, detail="Only the requester can add documents")
     if req.status not in svc.EDITABLE:

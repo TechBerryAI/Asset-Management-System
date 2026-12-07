@@ -28,6 +28,7 @@ from app.models.software import (
     SoftwareProduct,
     SoftwareRenewalTerm,
     SoftwareSubscription,
+    SoftwareUsageEntry,
 )
 from app.models.user import User
 from app.models.vendor import Vendor
@@ -70,4 +71,5 @@ __all__ = [
     "SoftwareCostChange",
     "SoftwareHistory",
     "SoftwareAttachment",
+    "SoftwareUsageEntry",
 ]

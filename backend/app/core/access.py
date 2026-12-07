@@ -28,6 +28,9 @@ READ_ONLY_MODULES = frozenset({"audit", "ai_spend"})
 # each module and which approval chain / approver pool the account belongs to.
 DEPARTMENTS = ("Accounts", "HR", "Operations", "IT Admin")
 
+# The IT team. Placing orders and photo evidence belong to this department only.
+IT_ADMIN_DEPARTMENT = "IT Admin"
+
 DEPARTMENT_ACCESS: dict[str, dict[str, str]] = {
     # The IT team: every module, except the two that only show information.
     "IT Admin": {
@@ -90,6 +93,8 @@ WRITE_LEVELS = frozenset({"write", "both"})
 FORBIDDEN_READ = "You do not have read access to this module."
 FORBIDDEN_WRITE = "You do not have write access to this module."
 FORBIDDEN_ADMIN = "Admin access required."
+FORBIDDEN_IT_ADMIN = "Photo evidence is handled by IT Admin users only."
+FORBIDDEN_PHOTO_RULES = "Only an Admin or an IT Admin can change the photo rules."
 
 
 def _level(user: Any, module: str) -> str | None:
@@ -100,6 +105,24 @@ def _level(user: Any, module: str) -> str | None:
 
 def is_admin(user: Any) -> bool:
     return getattr(user, "role", None) == ADMIN_ROLE
+
+
+def is_it_admin(user: Any) -> bool:
+    """An active member of the IT Admin department, read from the saved account.
+
+    The Admin role alone is not enough, and nothing the browser sends is looked at.
+    """
+    return bool(getattr(user, "is_active", False)) and getattr(user, "department", None) == IT_ADMIN_DEPARTMENT
+
+
+def can_manage_photo_rules(user: Any) -> bool:
+    """Who may change the photo rules: an active Admin-role account, or an active IT Admin department member.
+
+    This is configuration only. It gives the Admin role no photo-evidence access: taking, viewing or
+    verifying photos, overriding a required photo and finishing a photo-required step stay with the
+    IT Admin department (`is_it_admin`). Nothing the browser sends is looked at.
+    """
+    return bool(getattr(user, "is_active", False)) and (is_admin(user) or is_it_admin(user))
 
 
 def can_read(user: Any, module: str) -> bool:

@@ -11,7 +11,7 @@ vi.mock('../api/client', () => ({
   changePassword: vi.fn(),
 }));
 
-const auth = vi.hoisted(() => ({ isAdmin: false }));
+const auth = vi.hoisted(() => ({ isAdmin: false, itAdmin: false }));
 
 vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({
@@ -24,6 +24,8 @@ vi.mock('../auth/AuthContext', () => ({
       permissions: {},
     },
     isAdmin: auth.isAdmin,
+    // The Admin role or the IT Admin department may change the photo rules.
+    canManagePhotoRules: auth.isAdmin || auth.itAdmin,
   }),
 }));
 
@@ -87,6 +89,26 @@ describe('Settings password change', () => {
 describe('Settings sections', () => {
   beforeEach(() => {
     auth.isAdmin = false;
+    auth.itAdmin = false;
+  });
+
+  it('gives an IT Admin who is not an Admin the photo rules and nothing else', async () => {
+    auth.itAdmin = true;
+    const user = userEvent.setup();
+    renderSettings();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Profile', 'Asset policies']);
+    await user.click(screen.getByRole('tab', { name: 'Asset policies' }));
+    expect(screen.getByTestId('workspace-panel')).toHaveTextContent('policies');
+    expect(screen.queryByRole('tab', { name: 'Users' })).toBeNull();
+    expect(screen.queryByTestId('accounts-panel')).toBeNull();
+  });
+
+  it('keeps the other configuration tabs out of reach of an IT Admin who is not an Admin', () => {
+    auth.itAdmin = true;
+    renderSettings('/settings?tab=email');
+    expect(screen.queryByTestId('workspace-panel')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Profile' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('Current password')).toBeInTheDocument();
   });
 
   it('gives an Admin one tab per kind of configuration', () => {

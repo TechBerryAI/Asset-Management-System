@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { normalizeDepartment, sameDepartment } from '../components/AssignmentTarget';
 import DateField from '../components/DateField';
 import PageHeader from '../components/PageHeader';
 import SearchableSelect from '../components/SearchableSelect';
@@ -11,11 +12,11 @@ import {
   BILLING_CYCLE_LABELS,
   CATEGORY_OPTIONS,
   CURRENCY_OPTIONS,
-  LICENSE_MODEL_LABELS,
   PRODUCT_STATUS_OPTIONS,
   SOFTWARE_TYPE_OPTIONS,
   SUBSCRIPTION_STATUS_OPTIONS,
   isSeatless,
+  periodCostLabel,
 } from '../software';
 import type { Employee, SoftwareProduct, SoftwareProductDetail, SoftwareSubscription } from '../types';
 
@@ -26,7 +27,6 @@ type ProductForm = {
   description: string;
   website: string;
   product_url: string;
-  owner_employee_id: string;
   department: string;
   status: string;
   notes: string;
@@ -63,7 +63,6 @@ const EMPTY_PRODUCT: ProductForm = {
   description: '',
   website: '',
   product_url: '',
-  owner_employee_id: '',
   department: '',
   status: 'ACTIVE',
   notes: '',
@@ -72,6 +71,8 @@ const EMPTY_PRODUCT: ProductForm = {
 function emptySubscription(): SubscriptionForm {
   return {
     plan_name: '',
+    // The form no longer asks for a license model. New plans are counted per user, and a plan
+    // edited here keeps the model it was saved with (unchanged fields are not sent).
     license_model: 'PER_USER',
     billing_cycle: 'ANNUAL',
     custom_cycle_months: '',
@@ -107,7 +108,6 @@ function productToForm(p: SoftwareProduct): ProductForm {
     description: text(p.description),
     website: text(p.website),
     product_url: text(p.product_url),
-    owner_employee_id: text(p.owner_employee_id),
     department: text(p.department),
     status: p.status,
     notes: text(p.notes),
@@ -207,6 +207,20 @@ function optionList(base: readonly string[], current: string) {
   return values;
 }
 
+/** Who uses new software: a whole team (department) or one employee of a department. */
+type AssignKind = '' | 'team' | 'employee';
+
+const BLOCKED_FOR_ASSIGNMENT = new Set(['CANCELLED', 'ARCHIVED']);
+
+/**
+ * The seat request made right after a new subscription is saved. A team uses the software as a
+ * whole, so it holds every purchased seat (one entry when the plan has no seat count).
+ */
+function assignmentPayload(kind: AssignKind, department: string, employeeId: string, seats: number | null) {
+  if (kind === 'team') return { target_type: 'DEPARTMENT', department: department.trim(), quantity: seats ?? 1 };
+  return { target_type: 'EMPLOYEE', employee_id: Number(employeeId) };
+}
+
 export default function SoftwareForm() {
   const { id } = useParams();
   const editingId = id ? Number(id) : null;
@@ -228,6 +242,9 @@ export default function SoftwareForm() {
   const [subBefore, setSubBefore] = useState<Payload | null>(null);
   // none: product only. new: add a subscription. otherwise the id of the subscription being edited.
   const [subChoice, setSubChoice] = useState<string>(editingId ? 'none' : 'new');
+  // New software only. Seats of existing software are managed on its detail page.
+  const [assignKind, setAssignKind] = useState<AssignKind>('');
+  const [assignEmployeeId, setAssignEmployeeId] = useState('');
 
   useEffect(() => {
     if (location.state) navigate(`${location.pathname}${location.search}`, { replace: true, state: {} });
@@ -255,6 +272,13 @@ export default function SoftwareForm() {
               detail.subscriptions.find((s) => s.status !== 'ARCHIVED') ??
               detail.subscriptions[0];
             setSubChoice(match ? String(match.id) : 'none');
+            if (match) {
+              // Fill the plan fields in this same update, so the form is never shown with the defaults of
+              // a new plan first and the saved plan applied by the effect below one render later.
+              const saved = subscriptionToForm(match);
+              setSub(saved);
+              setSubBefore(subscriptionPayload(saved));
+            }
           }
         }),
       );
@@ -279,17 +303,6 @@ export default function SoftwareForm() {
       setSubBefore(subscriptionPayload(next));
     }
   }, [subChoice, existing, editingId]);
-
-  const ownerOptions = useMemo(() => {
-    const rows = employees.map((e) => ({ value: String(e.id), label: `${e.name} (${e.employee_code})` }));
-    if (existing?.owner_employee_id && !rows.some((r) => r.value === String(existing.owner_employee_id))) {
-      rows.push({
-        value: String(existing.owner_employee_id),
-        label: existing.owner_name || `Employee ${existing.owner_employee_id}`,
-      });
-    }
-    return rows;
-  }, [employees, existing]);
 
   const departmentOptions = useMemo(() => {
     const names = new Set<string>();
@@ -318,10 +331,39 @@ export default function SoftwareForm() {
     return CURRENCY_OPTIONS;
   }, [sub.currency]);
 
+  // Departments and people come from the employee list, so assigning needs Employees access.
+  const canAssign = !editingId && canRead('employees');
+  const assignableDepartments = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const emp of employees) {
+      const dept = normalizeDepartment(emp.department || '');
+      if (dept && !names.has(dept.toLowerCase())) names.set(dept.toLowerCase(), dept);
+    }
+    return [...names.values()].sort((a, b) => a.localeCompare(b));
+  }, [employees]);
+  const departmentMembers = useMemo(
+    () => (product.department.trim() ? employees.filter((e) => sameDepartment(e.department, product.department)) : []),
+    [employees, product.department],
+  );
+  const assignEmployeeOptions = useMemo(
+    () => departmentMembers.map((e) => ({ value: String(e.id), label: `${e.name} (${e.employee_code})` })),
+    [departmentMembers],
+  );
+
+  function validateAssignment(): string | null {
+    if (!canAssign) return null;
+    if (!assignKind) return 'Choose whether this software is for a team or an individual employee';
+    if (!product.department.trim()) return assignKind === 'team' ? 'Select the team' : 'Select the department';
+    if (assignKind === 'employee' && !assignEmployeeId) return 'Select the employee';
+    if (BLOCKED_FOR_ASSIGNMENT.has(sub.status)) {
+      return `A ${sub.status.toLowerCase()} subscription cannot be assigned. Choose another status.`;
+    }
+    return null;
+  }
+
   const productArchived = existing?.status === 'ARCHIVED';
   const showSubSection = !editingId || subChoice !== 'none';
   const seatless = isSeatless(sub.license_model);
-  const recurringCycle = sub.billing_cycle !== 'ONE_TIME' && sub.license_model !== 'PERPETUAL';
 
   function productPayload() {
     const body: Record<string, unknown> = {
@@ -331,7 +373,7 @@ export default function SoftwareForm() {
       description: orNull(product.description),
       website: orNull(product.website),
       product_url: orNull(product.product_url),
-      owner_employee_id: product.owner_employee_id ? Number(product.owner_employee_id) : null,
+      // The form no longer sets an owner; leaving the field out keeps any owner saved earlier.
       department: orNull(product.department),
       notes: orNull(product.notes),
     };
@@ -344,6 +386,10 @@ export default function SoftwareForm() {
     if (!sub.start_date) return 'Enter the start date';
     if (sub.billing_cycle === 'CUSTOM' && intOrNull(sub.custom_cycle_months) == null) {
       return 'Enter the custom cycle length in months';
+    }
+    if (!isSeatless(sub.license_model)) {
+      const seats = intOrNull(sub.seat_count);
+      if (seats == null || seats < 1) return 'Enter the seat count (at least 1)';
     }
     if (sub.currency.trim() && !/^[A-Za-z]{3}$/.test(sub.currency.trim())) {
       return 'Select a currency';
@@ -365,8 +411,14 @@ export default function SoftwareForm() {
         return;
       }
     }
+    const assignProblem = validateAssignment();
+    if (assignProblem) {
+      setError(assignProblem);
+      return;
+    }
     setSaving(true);
     let productId = editingId;
+    let createdSubscriptionId: number | null = null;
     try {
       if (editingId) {
         await api(`/api/software/products/${editingId}`, { method: 'PUT', body: JSON.stringify(productPayload()) });
@@ -381,10 +433,11 @@ export default function SoftwareForm() {
         try {
           const payload = subscriptionPayload(sub);
           if (subChoice === 'new' || !editingId) {
-            await api(`/api/software/products/${productId}/subscriptions`, {
+            const createdSub = await api<SoftwareSubscription>(`/api/software/products/${productId}/subscriptions`, {
               method: 'POST',
               body: JSON.stringify(payload),
             });
+            createdSubscriptionId = createdSub.id;
           } else if (subBefore) {
             const diff = changedFields(payload, subBefore);
             if (Object.keys(diff).length > 0) {
@@ -399,6 +452,21 @@ export default function SoftwareForm() {
             return;
           }
           setError(detail);
+          return;
+        }
+      }
+      if (canAssign && createdSubscriptionId) {
+        const seats = isSeatless(sub.license_model) ? null : intOrNull(sub.seat_count);
+        try {
+          await api(`/api/software/subscriptions/${createdSubscriptionId}/assign`, {
+            method: 'POST',
+            body: JSON.stringify(assignmentPayload(assignKind, product.department, assignEmployeeId, seats)),
+          });
+        } catch (assignErr) {
+          // The software is saved; only the assignment failed. The detail page can assign it.
+          const message = assignErr instanceof Error ? assignErr.message : 'Failed to assign';
+          notify(`${product.name.trim()} added, but it was not assigned: ${message} Assign it from this page.`);
+          navigate(`/software/${productId}`);
           return;
         }
       }
@@ -439,7 +507,7 @@ export default function SoftwareForm() {
         subtitle={
           editingId
             ? 'Update product details and the selected plan'
-            : 'Register the product and its subscription, then assign seats from the detail page'
+            : 'Register the product and its subscription, and choose the team or employee who uses it'
         }
         actions={
           <Link className="btn" to={cancelTo}>
@@ -486,26 +554,114 @@ export default function SoftwareForm() {
             ))}
           </select>
         </label>
-        <label>
-          Owner
-          <SearchableSelect
-            value={product.owner_employee_id}
-            placeholder={canRead('employees') || existing?.owner_employee_id ? 'Select owner' : 'No access to employees'}
-            options={ownerOptions}
-            onChange={(owner_employee_id) => setProduct({ ...product, owner_employee_id })}
-          />
-        </label>
-        <label>
-          Department
-          <select value={product.department} onChange={(e) => setProduct({ ...product, department: e.target.value })}>
-            <option value="">Select department</option>
-            {departmentOptions.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        </label>
+        {editingId ? (
+          <label>
+            Department
+            <select value={product.department} onChange={(e) => setProduct({ ...product, department: e.target.value })}>
+              <option value="">Select department</option>
+              {departmentOptions.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : canAssign ? (
+          <>
+            <div className="full">
+              <span className="field-label">Assign to</span>
+              <div className="kind-toggle" role="group" aria-label="Assign to">
+                <button
+                  type="button"
+                  aria-pressed={assignKind === 'team'}
+                  className={`btn${assignKind === 'team' ? ' primary' : ''}`}
+                  onClick={() => {
+                    setAssignKind('team');
+                    setAssignEmployeeId('');
+                  }}
+                >
+                  Team
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={assignKind === 'employee'}
+                  className={`btn${assignKind === 'employee' ? ' primary' : ''}`}
+                  onClick={() => {
+                    setAssignKind('employee');
+                    setAssignEmployeeId('');
+                  }}
+                >
+                  Individual employee
+                </button>
+              </div>
+              {assignKind === '' ? (
+                <p className="muted software-assign-hint">Choose who uses this software: a whole team, or one employee.</p>
+              ) : null}
+            </div>
+            {assignKind === 'team' ? (
+              <>
+                <label>
+                  Team
+                  <select
+                    required
+                    value={product.department}
+                    onChange={(e) => setProduct({ ...product, department: e.target.value })}
+                  >
+                    <option value="">Select team</option>
+                    {assignableDepartments.map((value) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="muted software-assign-note">
+                  {product.department.trim()
+                    ? `Used by the whole ${product.department.trim()} team (${departmentMembers.length} active member${
+                        departmentMembers.length === 1 ? '' : 's'
+                      }).`
+                    : 'The whole team uses this software.'}
+                </p>
+              </>
+            ) : null}
+            {assignKind === 'employee' ? (
+              <>
+                <label>
+                  Department
+                  <select
+                    required
+                    value={product.department}
+                    onChange={(e) => {
+                      setProduct({ ...product, department: e.target.value });
+                      setAssignEmployeeId('');
+                    }}
+                  >
+                    <option value="">Select department</option>
+                    {assignableDepartments.map((value) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Employee
+                  <SearchableSelect
+                    required
+                    value={assignEmployeeId}
+                    placeholder={product.department.trim() ? 'Select employee' : 'Select a department first'}
+                    options={assignEmployeeOptions}
+                    onChange={setAssignEmployeeId}
+                  />
+                </label>
+              </>
+            ) : null}
+          </>
+        ) : (
+          <p className="full muted">
+            Assigning software needs access to Employees. It can be assigned later from the software&apos;s page.
+          </p>
+        )}
         {editingId ? (
           <label>
             Product status
@@ -554,16 +710,6 @@ export default function SoftwareForm() {
               />
             </label>
             <label>
-              License model
-              <select value={sub.license_model} onChange={(e) => setSub({ ...sub, license_model: e.target.value })}>
-                {Object.entries(LICENSE_MODEL_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
               Billing cycle
               <select value={sub.billing_cycle} onChange={(e) => setSub({ ...sub, billing_cycle: e.target.value })}>
                 {Object.entries(BILLING_CYCLE_LABELS).map(([value, label]) => (
@@ -602,23 +748,35 @@ export default function SoftwareForm() {
                 Seat count
                 <input
                   type="number"
-                  min="0"
+                  min="1"
                   step="1"
-                  placeholder="Empty = unlimited"
+                  required
+                  placeholder="e.g. 10"
+                  aria-describedby="seat-count-hint"
                   value={sub.seat_count}
                   onChange={(e) => setSub({ ...sub, seat_count: e.target.value })}
                 />
+                <small id="seat-count-hint" className="muted field-hint">
+                  How many users or devices this plan covers (at least 1).
+                </small>
               </label>
             )}
             <label>
-              {recurringCycle ? 'Cost per period' : 'One-time cost'}
+              {periodCostLabel(sub.billing_cycle, sub.custom_cycle_months, sub.license_model)}
               <input
                 type="number"
                 min="0"
                 step="0.01"
+                placeholder="e.g. 50000"
+                aria-describedby="period-cost-hint"
                 value={sub.period_cost}
                 onChange={(e) => setSub({ ...sub, period_cost: e.target.value })}
               />
+              <small id="period-cost-hint" className="muted field-hint">
+                {seatless
+                  ? 'The full amount you pay for this plan.'
+                  : 'The full amount for the whole plan (all seats), not the price of one seat.'}
+              </small>
             </label>
             <label>
               Start date
@@ -643,8 +801,11 @@ export default function SoftwareForm() {
               </select>
             </label>
             <label>
-              Onboarded on
+              In use since
               <DateField value={sub.onboarded_on} onChange={(onboarded_on) => setSub({ ...sub, onboarded_on })} />
+              <small className="muted field-hint">
+                The day your team started using it. Leave empty if it is the same as the start date.
+              </small>
             </label>
             <label className="checkbox">
               <input

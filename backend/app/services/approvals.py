@@ -21,10 +21,10 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import or_
+from sqlalchemy import or_, select, true
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.access import can_write, is_admin
+from app.core.access import IT_ADMIN_DEPARTMENT, can_write, is_admin, is_it_admin
 from app.models.approval import APPROVAL_TYPES, ApprovalQuotation, ApprovalRequest, ApprovalRule, ApprovalStep
 from app.models.asset import Asset
 from app.models.user import User
@@ -282,12 +282,37 @@ def _already_decided(db: Session, req: ApprovalRequest, user: User) -> str | Non
     return f"{step.label} was already {words[step.status]} by {step.acted_by_name or 'another approver'}"
 
 
-ORDER_DEPARTMENT = "IT Admin"
+ORDER_DEPARTMENT = IT_ADMIN_DEPARTMENT
 
 
 def can_place_order(user: User) -> bool:
     """Only people of the IT Admin department place orders. The Admin role alone is not enough."""
-    return bool(user.is_active) and user.department == ORDER_DEPARTMENT
+    return is_it_admin(user)
+
+
+def ensure_can_raise(user: User, request_type: str) -> None:
+    """A Procurement request is raised by IT Admin department users only. The saved department decides:
+    not the role name, not the Admin role and nothing the browser sends. Other kinds follow Approvals write."""
+    if str(request_type or "").upper() in BUYS and not is_it_admin(user):
+        raise _bad("Only IT Admin users can raise a Procurement request", 403)
+
+
+def visible_clause(user: User):
+    """The SQL form of can_view, for lists: the same rule, so a list never shows what the detail page would refuse.
+
+    The caller already needs Approvals read, which is what opens the other kinds of request.
+    """
+    if is_admin(user):
+        return true()
+    on_chain = ApprovalRequest.id.in_(
+        select(ApprovalStep.request_id).where(
+            or_(ApprovalStep.approver_user_ids.contains([user.id]), ApprovalStep.backup_user_ids.contains([user.id]))
+        )
+    )
+    parts = [ApprovalRequest.request_type.notin_(tuple(BUYS)), ApprovalRequest.requested_by_user_id == user.id, on_chain]
+    if is_it_admin(user):
+        parts.append(ApprovalRequest.request_type.in_(tuple(BUYS)))
+    return or_(*parts)
 
 
 def _order_team(db: Session) -> list[User]:
@@ -309,10 +334,20 @@ def load(db: Session, request_id: int, *, lock: bool = False) -> ApprovalRequest
 
 
 def can_view(db: Session, user: User, req: ApprovalRequest, *, module_read: bool) -> bool:
-    if module_read or req.requested_by_user_id == user.id:
+    """Who may open a request. Seeing a request never lets anyone decide it: that is may_act, stage by stage.
+
+    The requester, an Admin and the people named on the chain the request was sent with (any stage, so
+    Operations, Accounts or HR alike) can always open it. Past that, a Procurement request is open to the
+    IT Admin department only, whatever other access a user has: being in Operations, Accounts or HR is not
+    enough. The other kinds of request stay open to anyone who can read Approvals.
+    """
+    if is_admin(user) or req.requested_by_user_id == user.id:
         return True
-    # The named approvers can see the request they decide.
-    return any(user.id in _ids_of_step(s) for s in req.steps) or is_admin(user)
+    if any(user.id in _ids_of_step(s) for s in req.steps):
+        return True
+    if req.request_type in BUYS:
+        return is_it_admin(user)
+    return module_read
 
 
 def _log(db: Session, req: ApprovalRequest, action: str, summary: str, by: str | None, *, reason: str | None = None) -> None:
@@ -405,6 +440,7 @@ def _validate(db: Session, data: dict[str, Any], request_type: str) -> None:
 def create_request(db: Session, data: dict[str, Any], user: User) -> ApprovalRequest:
     request_type = str(data.get("request_type") or "").upper()
     _check_type(request_type)
+    ensure_can_raise(user, request_type)
     if data.get("asset_id") and db.get(Asset, data["asset_id"]) is None:
         raise _bad("Asset not found", 404)
     req = ApprovalRequest(
@@ -456,6 +492,7 @@ def update_request(db: Session, req: ApprovalRequest, data: dict[str, Any], user
 def submit(db: Session, req: ApprovalRequest, user: User) -> ApprovalRequest:
     if req.requested_by_user_id != user.id:
         raise _bad("Only the requester can submit this request", 403)
+    ensure_can_raise(user, req.request_type)
     if req.status not in EDITABLE:
         raise _bad("Only a draft or sent-back request can be submitted")
     _validate(db, {k: getattr(req, k) for k in FIELDS}, req.request_type)
@@ -596,6 +633,7 @@ def send_quotation(db: Session, req: ApprovalRequest, user: User, *, commit: boo
         ),
         sender_name=user.full_name,
         sender_email=user.email,
+        sender_user_id=user.id,
         reference=req.reference_no,
     )
     req.quotation_requested_at = now_utc()
@@ -683,12 +721,12 @@ def place_order(db: Session, req: ApprovalRequest, user: User, order_reference: 
     """After approval, IT sends the requirement to the chosen vendor and records the order."""
     if req.request_type not in BUYS:
         raise _bad("Only purchase requests have an order")
+    if not can_place_order(user):
+        raise _bad("Only IT Admin users can place the order", 403)
     if req.status != "APPROVED":
         raise _bad("The order is placed once the request is approved")
     if req.order_placed_at is not None:
         raise _bad(f"The order was already placed ({req.order_reference})")
-    if not can_place_order(user):
-        raise _bad("Only IT Admin users can place the order", 403)
     order_reference = (order_reference or "").strip()
     if not order_reference:
         raise _bad("Enter the order (PO) number")
@@ -714,6 +752,7 @@ def place_order(db: Session, req: ApprovalRequest, user: User, order_reference: 
             ),
             sender_name=user.full_name,
             sender_email=user.email,
+            sender_user_id=user.id,
             reference=req.reference_no,
         )
         sent = len(rows)
@@ -773,6 +812,8 @@ def cancel(db: Session, req: ApprovalRequest, user: User, comment: str | None) -
 
 
 def complete(db: Session, req: ApprovalRequest, user: User, note: str | None) -> ApprovalRequest:
+    if req.request_type in BUYS and not can_place_order(user):
+        raise _bad("Only IT Admin users can complete a Procurement request", 403)
     if req.status != "APPROVED":
         raise _bad("Only an approved request can be marked completed")
     if req.request_type in BUYS and req.order_placed_at is None:

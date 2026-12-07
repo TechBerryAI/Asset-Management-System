@@ -35,14 +35,14 @@ export default function InvoiceImports() {
             <Link className="btn" to="/assets">
               Back to assets
             </Link>
-            {canWrite('invoices') && canWrite('assets') ? (
-              <Link className="btn primary" to="/assets/new">
+            {canWrite('assets') ? (
+              <Link className="btn" to="/assets/new">
                 Add asset from a bill
               </Link>
-            ) : canWrite('invoices') ? (
-              // Same upload as Add asset, for someone who may import invoices but not add assets by hand.
-              <InvoiceUploadButton />
             ) : null}
+            {/* The multi-unit import: one invoice, one row per unit, checked here before any asset exists. It was only
+                offered to people who could not add assets by hand, which left people with both rights no way in. */}
+            {canWrite('invoices') ? <InvoiceUploadButton /> : null}
           </>
         }
       />

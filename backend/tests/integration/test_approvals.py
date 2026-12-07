@@ -39,7 +39,8 @@ def people(client: TestClient, user_with_permissions, auth_headers) -> dict:
         "backup": {"approvals": "write"},
         "outsider": {"assets": "read"},
     }.items():
-        user = user_with_permissions(email=f"{key}@test.com", permissions=perms)
+        # Only the IT Admin department raises a Procurement request.
+        user = user_with_permissions(email=f"{key}@test.com", permissions=perms, department="IT Admin" if key == "requester" else None)
         out[key] = {"user": user, "headers": _login_headers(client, f"{key}@test.com", PASSWORD)}
     out["admin"] = {"headers": auth_headers}
     return out

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { api } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import { formatFileSize, formatIstDateTime } from '../format';
 import type { Inspection, InspectionCompare, InspectionTemplate } from '../types';
 import AuthImage from './AuthImage';
@@ -7,8 +8,39 @@ import { IconTrash, IconUpload } from './icons';
 
 export type Shot = { id: number; file: File; url: string; label: string };
 
-/** Photos and the overall condition entered inside an action's own form, not yet saved. */
-export type ConditionDraft = { shots: Shot[]; overall: string };
+/** What the rules ask of the step this form is for, learned from the server. */
+export type PhotoRule = { required: boolean; min_photos: number; label: string };
+
+/**
+ * Photos and the overall condition entered inside an action's own form, not yet saved.
+ * `override` is the reason for going without the photos (IT Admin only): null or missing means
+ * the photos are being provided, an empty string means the person ticked the box but gave no reason yet.
+ */
+export type ConditionDraft = { shots: Shot[]; overall: string; override?: string | null; rule?: PhotoRule | null };
+
+export const OVERRIDE_REASON_MISSING = 'Enter the reason the photos cannot be provided.';
+
+/** The reason typed for going without photos, or null when the photos are being provided. */
+export function photoOverrideReason(draft: ConditionDraft | null): string | null {
+  return draft && draft.override != null ? draft.override.trim() : null;
+}
+
+/** Stops a save before anything is sent: a blank reason, or too few photos where they are required. */
+export function checkCondition(draft: ConditionDraft | null) {
+  if (draft && draft.override != null) {
+    if (!draft.override.trim()) throw new Error(OVERRIDE_REASON_MISSING);
+    return;
+  }
+  const rule = draft?.rule;
+  if (!rule?.required) return;
+  const have = draft?.shots.length ?? 0;
+  if (have < rule.min_photos) {
+    throw new Error(
+      `${rule.label} needs at least ${rule.min_photos} photo(s); ${have} added. ` +
+        'If the photos cannot be provided, tick the override box and give a reason.',
+    );
+  }
+}
 
 const MAX_SHOTS = 12;
 const DEFAULT_OVERALL = 'Good';
@@ -31,7 +63,8 @@ export async function saveCondition(
   draft: ConditionDraft | null,
   target: { assetId: number; stage: string; employeeId?: number | null },
 ): Promise<Inspection | null> {
-  if (!draft || draft.shots.length === 0) return null;
+  checkCondition(draft);
+  if (!draft || draft.override != null || draft.shots.length === 0) return null;
   const fd = new FormData();
   fd.set('asset_id', String(target.assetId));
   fd.set('stage', target.stage);
@@ -42,6 +75,18 @@ export async function saveCondition(
     fd.append('photo_labels', s.label.trim() || 'Photo');
   }
   return api<Inspection>('/api/inspections', { method: 'POST', body: fd });
+}
+
+/**
+ * What an action sends for its photo rule: the saved check, or the reason for going without photos.
+ * The server decides who may do either; this only prepares the request.
+ */
+export async function conditionPayload(
+  draft: ConditionDraft | null,
+  target: { assetId: number; stage: string; employeeId?: number | null },
+): Promise<{ inspection_id: number | null; photo_override_reason: string | null }> {
+  const inspection = await saveCondition(draft, target);
+  return { inspection_id: inspection?.id ?? null, photo_override_reason: photoOverrideReason(draft) };
 }
 
 /** Thumbnails and the key facts of one check. */
@@ -93,6 +138,7 @@ export function ConditionCheckField({
   value: ConditionDraft | null;
   onChange: (draft: ConditionDraft | null) => void;
 }) {
+  const { isItAdmin } = useAuth();
   const [template, setTemplate] = useState<InspectionTemplate | null>(null);
   const [error, setError] = useState('');
   const [over, setOver] = useState(false);
@@ -102,11 +148,11 @@ export function ConditionCheckField({
 
   useEffect(() => {
     setTemplate(null);
-    if (!assetId) return;
+    if (!assetId || !isItAdmin) return;
     api<InspectionTemplate>(`/api/inspections/template?asset_id=${assetId}&stage=${stage}`)
       .then(setTemplate)
       .catch(() => setTemplate(null));
-  }, [assetId, stage]);
+  }, [assetId, stage, isItAdmin]);
 
   // Preview addresses made while the form is open are released when it closes.
   useEffect(
@@ -118,13 +164,26 @@ export function ConditionCheckField({
 
   const draft: ConditionDraft = value ?? { shots: [], overall: DEFAULT_OVERALL };
   const rule = template?.rule ?? null;
+  const overriding = draft.override != null;
+  const learned = value?.rule;
+
+  // The form needs the rule too, so it can refuse a save with too few photos before anything is sent.
+  useEffect(() => {
+    if (!rule) return;
+    if (learned && learned.required === rule.required && learned.min_photos === rule.min_photos && learned.label === rule.label) return;
+    onChange({
+      ...(value ?? { shots: [], overall: DEFAULT_OVERALL }),
+      rule: { required: rule.required, min_photos: rule.min_photos, label: rule.label },
+    });
+  }, [rule?.required, rule?.min_photos, rule?.label]);
   const minPhotos = rule?.min_photos ?? 0;
   const suggested = template?.photo_slots ?? [];
   const conditions = template?.overall_conditions ?? ['Good', 'Damaged', 'Beyond repair'];
 
   const matching = useMemo(() => draft.shots.length, [draft.shots.length]);
 
-  if (!assetId) return null;
+  // Photo evidence is for the IT Admin department only: nobody else sees it.
+  if (!assetId || !isItAdmin) return null;
 
   function addFiles(list: FileList | File[] | null) {
     const files = Array.from(list ?? []);
@@ -151,8 +210,12 @@ export function ConditionCheckField({
   }
 
   function removeShot(id: number) {
-    const next = draft.shots.filter((x) => x.id !== id);
-    onChange(next.length ? { ...draft, shots: next } : null);
+    onChange({ ...draft, shots: draft.shots.filter((x) => x.id !== id) });
+  }
+
+  // Photos and an override do not go together: choosing the override clears any photos added.
+  function setOverride(on: boolean) {
+    onChange(on ? { ...draft, shots: [], override: '' } : { ...draft, override: null });
   }
 
   function onDrop(e: DragEvent<HTMLDivElement>) {
@@ -164,13 +227,21 @@ export function ConditionCheckField({
   return (
     <fieldset className="full photo-upload">
       <legend>
-        Photo proof ({matching}
-        {minPhotos ? ` of at least ${minPhotos}` : ''})
+        {overriding ? (
+          'Photo proof (override)'
+        ) : (
+          <>
+            Photo proof ({matching}
+            {minPhotos ? ` of at least ${minPhotos}` : ''})
+          </>
+        )}
       </legend>
       {rule ? (
         <p className="muted photo-hint">
           {rule.required
-            ? `Required: upload at least ${minPhotos} photo(s) of the asset.`
+            ? overriding
+              ? 'Photos are required for this step.'
+              : `Required: upload at least ${minPhotos} photo(s) of the asset.`
             : minPhotos
               ? `Recommended: at least ${minPhotos} photo(s) of the asset.`
               : 'Photos are optional here.'}{' '}
@@ -178,6 +249,31 @@ export function ConditionCheckField({
         </p>
       ) : null}
       {error ? <div className="alert error">{error}</div> : null}
+      {rule?.required ? (
+        <label className="photo-override-toggle">
+          <input type="checkbox" checked={overriding} onChange={(e) => setOverride(e.target.checked)} />I cannot provide the
+          photos (override)
+        </label>
+      ) : null}
+      {overriding ? (
+        <div className="photo-override">
+          <label>
+            Reason the photos cannot be provided
+            <textarea
+              rows={2}
+              maxLength={500}
+              value={draft.override ?? ''}
+              aria-invalid={!draft.override?.trim()}
+              onChange={(e) => onChange({ ...draft, override: e.target.value })}
+            />
+          </label>
+          {!draft.override?.trim() ? <small className="photo-override-error">{OVERRIDE_REASON_MISSING}</small> : null}
+          <p className="muted photo-hint" role="status">
+            This step will go ahead without photographs and is recorded as an override, not as photos. Your name, the
+            date and time, the asset, this step and your reason are saved in the audit trail.
+          </p>
+        </div>
+      ) : (
       <div
         className={`photo-dropzone${over ? ' is-over' : ''}`}
         onDragOver={(e) => {
@@ -211,7 +307,8 @@ export function ConditionCheckField({
           }}
         />
       </div>
-      {suggested.length ? <p className="muted photo-hint">Suggested views: {suggested.join(', ')}.</p> : null}
+      )}
+      {!overriding && suggested.length ? <p className="muted photo-hint">Suggested views: {suggested.join(', ')}.</p> : null}
       {draft.shots.length ? (
         <ul className="photo-list">
           {draft.shots.map((s) => (

@@ -11,7 +11,7 @@ import StatusBadge from '../components/StatusBadge';
 import { matchesSearch } from '../search';
 import { useSilentRefresh } from '../refresh/useSilentRefresh';
 import type { AssetListItem, Repair, Vendor } from '../types';
-import { ConditionCheckField, saveCondition, type ConditionDraft } from '../components/ConditionCheck';
+import { ConditionCheckField, conditionPayload, type ConditionDraft } from '../components/ConditionCheck';
 import { EmailHistory, EmailVendorDialog } from '../components/VendorEmail';
 import type { OutboxEmail } from '../types';
 import ModuleLink from '../components/ModuleLink';
@@ -100,7 +100,7 @@ export default function Repairs() {
     const fd = new FormData(e.currentTarget);
     setError('');
     try {
-      const inspection = await saveCondition(dispatchCheck, { assetId: Number(fd.get('asset_id')), stage: 'REPAIR_DISPATCH' });
+      const evidence = await conditionPayload(dispatchCheck, { assetId: Number(fd.get('asset_id')), stage: 'REPAIR_DISPATCH' });
       const created = await api<Repair>('/api/repairs', {
         method: 'POST',
         body: JSON.stringify({
@@ -110,7 +110,7 @@ export default function Repairs() {
           repair_vendor: fd.get('repair_vendor') || null,
           repair_cost: fd.get('repair_cost') ? Number(fd.get('repair_cost')) : null,
           remarks: fd.get('remarks') || null,
-          inspection_id: inspection?.id ?? null,
+          ...evidence,
         }),
       });
       setShowForm(false);
@@ -195,7 +195,7 @@ export default function Repairs() {
     const fd = new FormData(e.currentTarget);
     setModalError('');
     try {
-      const inspection = await saveCondition(receivedCheck, { assetId: completing.asset_id, stage: 'REPAIR_RECEIVED' });
+      const evidence = await conditionPayload(receivedCheck, { assetId: completing.asset_id, stage: 'REPAIR_RECEIVED' });
       await api(`/api/repairs/${completing.id}/complete`, {
         method: 'POST',
         body: JSON.stringify({
@@ -203,7 +203,7 @@ export default function Repairs() {
           repair_cost: fd.get('repair_cost') ? Number(fd.get('repair_cost')) : null,
           restore_to_employee: restoreChoice(fd, completing),
           remarks: fd.get('remarks') || null,
-          inspection_id: inspection?.id ?? null,
+          ...evidence,
           ...(restoreChoice(fd, completing) === false
             ? {
                 accessories: accessoriesFromForm(fd, completing.issued_accessories ?? null),

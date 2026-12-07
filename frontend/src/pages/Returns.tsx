@@ -9,7 +9,7 @@ import SearchableSelect from '../components/SearchableSelect';
 import { matchesSearch } from '../search';
 import { useSilentRefresh } from '../refresh/useSilentRefresh';
 import type { AssetListItem, AssetReturn } from '../types';
-import { ConditionCheckField, saveCondition, type ConditionDraft } from '../components/ConditionCheck';
+import { ConditionCheckField, conditionPayload, type ConditionDraft } from '../components/ConditionCheck';
 import ModuleLink from '../components/ModuleLink';
 import { useNotice } from '../notice/NoticeContext';
 import AccessoryFields from '../components/AccessoryFields';
@@ -70,7 +70,7 @@ export default function Returns() {
     };
     if (returned) body.accessories = returned;
     try {
-      body.inspection_id = (await saveCondition(check, { assetId: Number(fd.get('asset_id')), stage: 'RETURN' }))?.id ?? null;
+      Object.assign(body, await conditionPayload(check, { assetId: Number(fd.get('asset_id')), stage: 'RETURN' }));
       const saved = await api<AssetReturn>('/api/returns', {
         method: 'POST',
         body: JSON.stringify(body),

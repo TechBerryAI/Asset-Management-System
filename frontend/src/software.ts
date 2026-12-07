@@ -2,18 +2,6 @@ import type { SoftwareSubscription } from './types';
 
 /** Option lists mirror the values the API accepts (backend/app/models/software.py). */
 
-export const LICENSE_MODEL_LABELS: Record<string, string> = {
-  PER_USER: 'Per user',
-  PER_SEAT: 'Per seat',
-  ORGANIZATION: 'Organization',
-  CONCURRENT: 'Concurrent',
-  DEVICE: 'Per device',
-  VOLUME: 'Volume',
-  USAGE: 'Usage based',
-  CONSUMPTION: 'Consumption',
-  PERPETUAL: 'Perpetual',
-};
-
 export const BILLING_CYCLE_LABELS: Record<string, string> = {
   MONTHLY: 'Monthly',
   QUARTERLY: 'Quarterly',
@@ -55,11 +43,40 @@ export const CATEGORY_OPTIONS = [
   'Other',
 ] as const;
 
+/**
+ * Plain-language name for period_cost: the full amount paid each billing cycle for the
+ * whole plan (all seats), not the price of one seat.
+ */
+export function periodCostLabel(
+  billingCycle: string,
+  customMonths?: number | string | null,
+  licenseModel?: string,
+): string {
+  if (billingCycle === 'ONE_TIME' || licenseModel === 'PERPETUAL') return 'One-time cost';
+  switch (billingCycle) {
+    case 'MONTHLY':
+      return 'Total cost per month';
+    case 'QUARTERLY':
+      return 'Total cost per quarter';
+    case 'HALF_YEARLY':
+      return 'Total cost per 6 months';
+    case 'ANNUAL':
+      return 'Total cost per year';
+    case 'CUSTOM': {
+      const months = Number(customMonths);
+      return Number.isInteger(months) && months > 0
+        ? `Total cost per ${months} month${months === 1 ? '' : 's'}`
+        : 'Total cost per billing cycle';
+    }
+    default:
+      return 'Total cost per billing cycle';
+  }
+}
+
 /** Delivery / packaging type for the product form dropdown. */
 export const SOFTWARE_TYPE_OPTIONS = [
   'SaaS',
-  'Desktop',
-  'Mobile',
+  'Desktop/Mobile',
   'API / Platform',
   'Plugin / Extension',
   'On-premise',
@@ -107,11 +124,6 @@ export const RENEWAL_STATE_LABELS: Record<string, string> = {
 export function renewalStateLabel(state?: string | null) {
   if (!state) return '';
   return RENEWAL_STATE_LABELS[state] ?? state.replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
-}
-
-export function licenseModelLabel(value?: string | null) {
-  if (!value) return '—';
-  return LICENSE_MODEL_LABELS[value] ?? value;
 }
 
 export function billingCycleLabel(sub: Pick<SoftwareSubscription, 'billing_cycle' | 'custom_cycle_months'>) {

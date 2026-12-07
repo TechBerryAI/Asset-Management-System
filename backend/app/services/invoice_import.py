@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from fastapi import HTTPException, UploadFile
@@ -24,14 +24,49 @@ from app.services import file_store
 from app.services.audit_trail import log_event
 from app.services.codes import next_asset_code
 from app.services.history import append_history
-from app.services.invoice_extraction import Extraction, extract
+from app.services.invoice_asset_types import match_type
+from app.services.invoice_extraction import OCR_POOR_SCAN, Extraction, extract
 from app.services.references import reference_no
 from app.services.warranty import apply_warranty
 
 MAX_UNITS = 500
 TOTAL_TOLERANCE = Decimal("1.00")
 EDITABLE = {"READY_FOR_REVIEW", "NEEDS_MANUAL"}
-HEADER_FIELDS = ("vendor_id", "vendor_name", "vendor_gstin", "invoice_no", "invoice_date", "po_number", "subtotal", "tax_total", "grand_total")
+HEADER_FIELDS = (
+    "vendor_id",
+    "vendor_name",
+    "vendor_gstin",
+    "invoice_no",
+    "invoice_date",
+    "due_date",
+    "po_number",
+    "currency",
+    "subtotal",
+    "cgst",
+    "sgst",
+    "igst",
+    "tax_total",
+    "grand_total",
+)
+# Names for messages; a field not listed here is shown with its key in plain words.
+FIELD_LABELS = {
+    "vendor_id": "Vendor",
+    "vendor_name": "Vendor name",
+    "vendor_gstin": "Vendor GSTIN",
+    "invoice_no": "Invoice number",
+    "invoice_date": "Invoice date",
+    "due_date": "Due date",
+    "po_number": "PO number",
+    "currency": "Currency",
+    "subtotal": "Taxable value",
+    "cgst": "CGST",
+    "sgst": "SGST",
+    "igst": "IGST",
+    "tax_total": "Tax total",
+    "grand_total": "Invoice total",
+}
+# The review form shows the vendor's name and GSTIN in its Vendor row.
+FORM_FIELD = {"vendor_name": "vendor_id", "vendor_gstin": "vendor_id"}
 ITEM_FIELDS = ("description", "asset_type_id", "brand", "model", "serial_number", "unit_price", "tax_amount", "warranty_months", "processor", "ram", "storage")
 
 
@@ -81,13 +116,6 @@ def _match_vendor(db: Session, gstin: str | None, name: str | None) -> Vendor | 
     return None
 
 
-def _type_id(db: Session, code: str | None) -> int | None:
-    if not code:
-        return None
-    row = db.query(AssetType.id).filter(func.upper(AssetType.code) == code.upper(), AssetType.is_active.is_(True)).first()
-    return row[0] if row else None
-
-
 def _build_items(db: Session, result: Extraction, default_type_id: int | None = None) -> list[InvoiceImportItem]:
     """One row per unit. Serial numbers are handed out to units in line order.
 
@@ -97,7 +125,9 @@ def _build_items(db: Session, result: Extraction, default_type_id: int | None = 
     serials = list(result.serials)
     items: list[InvoiceImportItem] = []
     lines = result.lines or []
+    types = db.query(AssetType).filter(AssetType.is_active.is_(True)).all()
     for line in lines:
+        kind = match_type(types, line.type_code)
         tax_each = None
         for _unit in range(max(1, min(line.quantity, MAX_UNITS - len(items)))):
             serial = serials.pop(0) if serials else None
@@ -105,7 +135,7 @@ def _build_items(db: Session, result: Extraction, default_type_id: int | None = 
                 InvoiceImportItem(
                     line_no=len(items) + 1,
                     description=line.description,
-                    asset_type_id=_type_id(db, line.type_code) or default_type_id,
+                    asset_type_id=kind.id if kind else default_type_id,
                     brand=line.brand,
                     model=line.model,
                     serial_number=serial,
@@ -162,16 +192,36 @@ def upload(
             "header": {k: _jsonable(v) for k, v in result.header.items()},
             "lines": [{k: _jsonable(v) for k, v in vars(line).items()} for line in result.lines],
             "serials": result.serials,
+            # How sure the OCR engine was (scans only): the mean over the page and the score of each value read.
+            "ocr": {"mean": result.ocr_mean, "scores": result.ocr_scores} if result.ocr_mean is not None else None,
         },
         confidence=result.confidence,
     )
-    for key in ("vendor_name", "vendor_gstin", "invoice_no", "invoice_date", "po_number", "subtotal", "tax_total", "grand_total"):
+    for key in (
+        "vendor_name",
+        "vendor_gstin",
+        "invoice_no",
+        "invoice_date",
+        "due_date",
+        "po_number",
+        "currency",
+        "subtotal",
+        "cgst",
+        "sgst",
+        "igst",
+        "tax_total",
+        "grand_total",
+    ):
         if key in result.header:
             setattr(row, key, result.header[key])
     vendor = _match_vendor(db, row.vendor_gstin, row.vendor_name)
     if vendor is not None:
         row.vendor_id = vendor.id
         row.vendor_name = vendor.name
+        # A GSTIN that was read clearly and belongs to a registered vendor is not a guess; a match by name alone is.
+        by_gstin = bool(row.vendor_gstin) and (vendor.gst_number or "").upper() == row.vendor_gstin.upper()
+        trusted = by_gstin and (row.confidence or {}).get("vendor_gstin") == "high"
+        row.confidence = {**(row.confidence or {}), "vendor_id": "high" if trusted else "low", "vendor_name": "high" if trusted else "low"}
     db.add(row)
     db.flush()
     row.reference_no = reference_no("invoice", row.id)
@@ -202,8 +252,9 @@ def validate(db: Session, row: InvoiceImport) -> list[dict[str, Any]]:
     """Problems that block approval ("error") and things to double-check ("warning")."""
     issues: list[dict[str, Any]] = []
 
-    def add(level: str, field: str, message: str, line: int | None = None) -> None:
-        issues.append({"level": level, "field": field, "line": line, "message": message})
+    def add(level: str, field: str, message: str, line: int | None = None, fields: list[str] | None = None) -> None:
+        # `fields` are all the values the message is about; the review form marks each of them "Check".
+        issues.append({"level": level, "field": field, "fields": fields or [field], "line": line, "message": message})
 
     if row.status == "DUPLICATE":
         add("error", "file", "This exact file was uploaded before.")
@@ -261,15 +312,141 @@ def validate(db: Session, row: InvoiceImport) -> list[dict[str, Any]]:
     expected_units = sum(int(line.get("quantity") or 0) for line in lines)
     if expected_units and expected_units != len(row.items):
         add("warning", "items", f"The invoice lists {expected_units} unit(s) but there are {len(row.items)} row(s).")
-    if row.grand_total is not None and row.items and all(i.unit_price is not None for i in row.items):
+    total_checked = _arithmetic(row, add)
+    stated = (row.extracted or {}).get("header") or {}
+    discounted = bool(_dec(stated.get("discount"))) or any(line.get("discount_pct") for line in lines)
+    if (
+        not total_checked
+        and not discounted  # the unit price is the rate before a discount, so it cannot be added up
+        and row.grand_total is not None
+        and row.items
+        and all(i.unit_price is not None for i in row.items)
+    ):
         units = sum((i.unit_price or Decimal("0")) + (i.tax_amount or Decimal("0")) for i in row.items)
         tax = row.tax_total or Decimal("0") if not any(i.tax_amount for i in row.items) else Decimal("0")
         if abs(units + tax - row.grand_total) > TOTAL_TOLERANCE:
             add("warning", "grand_total", f"Units plus tax come to {units + tax:,.2f}, the invoice total is {row.grand_total:,.2f}.")
+    ocr = (row.extracted or {}).get("ocr") or {}
+    if ocr.get("mean") is not None and ocr["mean"] < OCR_POOR_SCAN:
+        add(
+            "warning",
+            "file",
+            f"This scan is of poor quality (the reader was {ocr['mean']:.0%} sure on average). Check every value against the PDF.",
+        )
+    if row.extraction_method != "none" and "currency" not in (row.confidence or {}):
+        add("warning", "currency", f"The invoice does not say which currency it is in; {row.currency} is assumed.")
+    scanned = row.extraction_method.startswith("ocr")
     for key, level in (row.confidence or {}).items():
         if level == "low" and key in HEADER_FIELDS:
-            add("warning", key, f"{key.replace('_', ' ').capitalize()} was guessed; check it.")
+            label = FIELD_LABELS.get(key, key.replace("_", " ").capitalize())
+            how = "was read unclearly from the scan" if scanned else "was guessed"
+            add("warning", key, f"{label} {how}; check it.", fields=[FORM_FIELD.get(key, key)])
     return issues
+
+
+def _dec(value: Any) -> Decimal | None:
+    if value in (None, ""):
+        return None
+    try:
+        return Decimal(str(value))
+    except InvalidOperation:
+        return None
+
+
+def _m(value: Decimal) -> str:
+    return f"{value:,.2f}"
+
+
+def _arithmetic(row: InvoiceImport, add: Any) -> bool:
+    """The invoice's own numbers must agree with each other (quantity x rate, lines vs taxable value, tax lines vs
+    tax total, taxable value + tax vs invoice total). Nothing is corrected here: a disagreement is reported with the
+    values it is about, because the PDF may be wrong or the reader may have misread a digit, and a person decides.
+    Returns True when the invoice total was compared with the taxable value and tax."""
+    extracted = row.extracted or {}
+    stated = extracted.get("header") or {}
+    lines = extracted.get("lines") or []
+    tol = TOTAL_TOLERANCE
+    taxable, grand = row.subtotal, row.grand_total
+    parts = {key: getattr(row, key) for key in ("cgst", "sgst", "igst") if getattr(row, key) is not None}
+    rates = {key: _dec(stated.get(f"{key}_rate")) for key in parts}
+    parts_sum = sum(parts.values(), Decimal("0"))
+    tax = row.tax_total if row.tax_total is not None else (parts_sum if parts else None)
+
+    if parts and row.tax_total is not None and abs(parts_sum - row.tax_total) > tol:
+        add(
+            "warning",
+            "tax_total",
+            f"{' + '.join(k.upper() for k in parts)} add up to {_m(parts_sum)}, but the tax total is {_m(row.tax_total)}.",
+            fields=["tax_total", *parts],
+        )
+    if parts.get("igst") and (parts.get("cgst") or parts.get("sgst")):
+        add("warning", "igst", "The invoice has IGST and CGST/SGST together; only one kind of tax applies to a sale.", fields=["igst", "cgst", "sgst"])
+    if parts.get("cgst") is not None and parts.get("sgst") is not None and abs(parts["cgst"] - parts["sgst"]) > Decimal("0.01"):
+        add("warning", "cgst", f"CGST ({_m(parts['cgst'])}) and SGST ({_m(parts['sgst'])}) should be equal.", fields=["cgst", "sgst"])
+    if taxable is not None:
+        for key, amount in parts.items():
+            rate = rates.get(key)
+            if rate and abs(taxable * rate / 100 - amount) > tol:
+                add(
+                    "warning",
+                    key,
+                    f"{key.upper()} at {rate.normalize():f}% of {_m(taxable)} is {_m(taxable * rate / 100)}, the invoice shows {_m(amount)}.",
+                    fields=[key, "subtotal"],
+                )
+
+    # The taxable value: as printed, or, when it was not read, what the tax lines imply (used to compare, never stored).
+    base, implied = taxable, False
+    if base is None and parts_sum:
+        rate_sum = sum((rates[k] or Decimal("0")) for k in parts)
+        if rate_sum:
+            base, implied = parts_sum * 100 / rate_sum, True
+    compared = False
+    if grand is not None and base is not None:
+        expected = base + (tax or Decimal("0"))
+        round_off = _dec(stated.get("round_off")) or Decimal("0")
+        if min(abs(expected + round_off - grand), abs(expected - grand)) > tol:
+            what = "The taxable value implied by the tax" if implied else "Taxable value"
+            add(
+                "warning",
+                "grand_total",
+                f"{what} ({_m(base)}) plus tax ({_m(tax or Decimal('0'))}) comes to {_m(expected)}, but the invoice total is {_m(grand)}.",
+                fields=["grand_total", "tax_total"] if implied else ["grand_total", "subtotal", "tax_total"],
+            )
+        compared = True
+
+    line_total, counted = Decimal("0"), 0
+    for n, line in enumerate(lines, start=1):
+        qty, rate, amount = line.get("quantity"), _dec(line.get("unit_price")), _dec(line.get("amount"))
+        if amount is not None:
+            line_total += amount
+            counted += 1
+        if qty and rate is not None and amount is not None:
+            pct = _dec(line.get("discount_pct")) or Decimal("0")
+            wanted = rate * int(qty) * (100 - pct) / 100
+            if abs(wanted - amount) > tol:
+                add("warning", "items", f"Item {n}: {int(qty)} x {_m(rate)} is {_m(wanted)}, but the invoice shows {_m(amount)}.", fields=["items"])
+    if lines and counted == len(lines) and base is not None:
+        discount = _dec(stated.get("discount")) or Decimal("0")
+        net = line_total - (0 if any(line.get("discount_pct") for line in lines) else discount)
+        gap = base - net
+        what = "taxable value implied by the tax" if implied else "taxable value"
+        if gap > tol:
+            # Usually a service or freight line that is not an asset; it may also be an item that was not read.
+            add(
+                "warning",
+                "items",
+                f"The items found add up to {_m(net)}, which is {_m(gap)} less than the {what} ({_m(base)}). "
+                "The rest may be a service or freight line, or an item that could not be read.",
+                fields=["items"],
+            )
+        elif gap < -tol:
+            add(
+                "warning",
+                "subtotal",
+                f"The items add up to {_m(net)}, which is {_m(-gap)} more than the {what} ({_m(base)}).",
+                fields=["subtotal", "items"],
+            )
+    return compared
 
 
 def blocking(issues: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
@@ -287,9 +464,20 @@ def update(db: Session, row: InvoiceImport, header: dict[str, Any], items: list[
         if vendor is None:
             raise _bad("Vendor not found", 404)
         header["vendor_name"] = vendor.name
+    corrected: dict[str, str] = {}
     for key in HEADER_FIELDS:
         if key in header:
-            setattr(row, key, header[key])
+            value = header[key]
+            if key == "currency":
+                if not value:
+                    continue  # the column cannot be empty
+                value = str(value).upper()
+            if getattr(row, key) != value:
+                corrected[key] = "entered"
+            setattr(row, key, value)
+    if corrected:
+        # Changed by the reviewer: no longer "guessed", so the Check flag goes. The original is kept in `extracted`.
+        row.confidence = {**(row.confidence or {}), **corrected}
     if items is not None:
         if len(items) > MAX_UNITS:
             raise _bad(f"At most {MAX_UNITS} units per invoice")

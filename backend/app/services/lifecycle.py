@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models.asset import Asset, AssetAssignment, AssetRepair, AssetReturn
 from app.models.employee import Employee
+from app.models.user import User
 from app.schemas.asset import (
     AssignRequest,
     DumpRequest,
@@ -255,7 +256,7 @@ def _build_assignment(
     return asn, description, None, employee.id
 
 
-def assign_asset(db: Session, body: AssignRequest, performed_by: str) -> AssetAssignment:
+def assign_asset(db: Session, body: AssignRequest, performed_by: str, actor: User | None = None) -> AssetAssignment:
     asset = _get_asset(db, body.asset_id)
     if asset.status == "DUMPED":
         raise HTTPException(status_code=400, detail="Cannot assign a dumped asset")
@@ -270,7 +271,10 @@ def assign_asset(db: Session, body: AssignRequest, performed_by: str) -> AssetAs
         .scalar()
     )
     _reject_before(body.assigned_date, last_returned, "Assigned date", "previous return date")
-    issue_check = require_inspection(db, asset=asset, stage="ISSUE", inspection_id=body.inspection_id)
+    issue_check = require_inspection(
+        db, asset=asset, stage="ISSUE", inspection_id=body.inspection_id, actor=actor,
+        override_reason=body.photo_override_reason,
+    )
 
     asn, description, metadata, to_employee_id = _build_assignment(
         db,
@@ -291,9 +295,9 @@ def assign_asset(db: Session, body: AssignRequest, performed_by: str) -> AssetAs
     if body.condition:
         asset.condition = body.condition
     db.add(asn)
-    if issue_check is not None:
+    if issue_check.active:
         db.flush()
-        link_inspection(issue_check, "assignment", asn.id)
+        link_inspection(db, issue_check, "assignment", asn.id)
     append_history(
         db,
         asset_id=asset.id,
@@ -316,7 +320,7 @@ def assign_asset(db: Session, body: AssignRequest, performed_by: str) -> AssetAs
     return asn
 
 
-def return_asset(db: Session, body: ReturnRequest, performed_by: str) -> AssetReturn:
+def return_asset(db: Session, body: ReturnRequest, performed_by: str, actor: User | None = None) -> AssetReturn:
     asset = _get_asset(db, body.asset_id)
     if asset.status == "DUMPED":
         raise HTTPException(status_code=400, detail="Cannot return a dumped asset")
@@ -325,7 +329,8 @@ def return_asset(db: Session, body: ReturnRequest, performed_by: str) -> AssetRe
     if not asn:
         raise HTTPException(status_code=400, detail="No active assignment to return")
     check = require_inspection(
-        db, asset=asset, stage="RETURN", inspection_id=body.inspection_id, since=asn.assigned_date
+        db, asset=asset, stage="RETURN", inspection_id=body.inspection_id, since=asn.assigned_date,
+        actor=actor, override_reason=body.photo_override_reason,
     )
 
     ret, missing, unexpected = _record_return(
@@ -341,9 +346,9 @@ def return_asset(db: Session, body: ReturnRequest, performed_by: str) -> AssetRe
     asset.status = "AVAILABLE"
     if body.condition:
         asset.condition = body.condition
-    if check is not None:
+    if check.active:
         db.flush()
-        link_inspection(check, "return", ret.id)
+        link_inspection(db, check, "return", ret.id)
     db.commit()
     db.refresh(ret)
     ret.missing_accessories = missing
@@ -451,7 +456,7 @@ def update_assignment_members(
     return asn
 
 
-def start_repair(db: Session, body: RepairCreate, performed_by: str) -> AssetRepair:
+def start_repair(db: Session, body: RepairCreate, performed_by: str, actor: User | None = None) -> AssetRepair:
     asset = _get_asset(db, body.asset_id)
     if asset.status in ("DUMPED", "UNDER_REPAIR", "LOST"):
         raise HTTPException(status_code=400, detail=f"Cannot send asset for repair (status: {asset.status})")
@@ -461,7 +466,10 @@ def start_repair(db: Session, body: RepairCreate, performed_by: str) -> AssetRep
     if asn:
         _reject_before(body.repair_date, asn.assigned_date, "Repair date", "current assignment date")
 
-    check = require_inspection(db, asset=asset, stage="REPAIR_DISPATCH", inspection_id=body.inspection_id)
+    check = require_inspection(
+        db, asset=asset, stage="REPAIR_DISPATCH", inspection_id=body.inspection_id, actor=actor,
+        override_reason=body.photo_override_reason,
+    )
     previous_status = asset.status
     repair = AssetRepair(
         asset_id=asset.id,
@@ -475,9 +483,9 @@ def start_repair(db: Session, body: RepairCreate, performed_by: str) -> AssetRep
     )
     asset.status = "UNDER_REPAIR"
     db.add(repair)
-    if check is not None:
+    if check.active:
         db.flush()
-        link_inspection(check, "repair", repair.id)
+        link_inspection(db, check, "repair", repair.id)
     append_history(
         db,
         asset_id=asset.id,
@@ -586,13 +594,16 @@ def _release_from_repair(
     return "AVAILABLE", asn
 
 
-def complete_repair(db: Session, repair_id: int, body: RepairComplete, performed_by: str) -> AssetRepair:
+def complete_repair(
+    db: Session, repair_id: int, body: RepairComplete, performed_by: str, actor: User | None = None
+) -> AssetRepair:
     repair, asset = _open_repair_for_close(db, repair_id, body.returned_date, "Returned date")
     _reject_unchecked_return(db, asset, body.restore_to_employee, body.accessories)
     received_check = require_inspection(
-        db, asset=asset, stage="REPAIR_RECEIVED", inspection_id=body.inspection_id, since=repair.repair_date
+        db, asset=asset, stage="REPAIR_RECEIVED", inspection_id=body.inspection_id, since=repair.repair_date,
+        actor=actor, override_reason=body.photo_override_reason,
     )
-    link_inspection(received_check, "repair_received", repair.id)
+    link_inspection(db, received_check, "repair_received", repair.id)
     dest, to_close = _release_from_repair(db, asset, body.returned_date, body.restore_to_employee)
 
     repair.returned_date = body.returned_date
@@ -663,17 +674,20 @@ def cancel_repair(db: Session, repair_id: int, body: RepairCancel, performed_by:
     return repair
 
 
-def dump_asset(db: Session, body: DumpRequest, performed_by: str) -> Asset:
+def dump_asset(db: Session, body: DumpRequest, performed_by: str, actor: User | None = None) -> Asset:
     asset = _get_asset(db, body.asset_id)
     if asset.status == "DUMPED":
         raise HTTPException(status_code=400, detail="Asset is already dumped")
     _reject_while_under_repair(db, asset, "dumping it")
-    disposal_check = require_inspection(db, asset=asset, stage="DISPOSAL", inspection_id=body.inspection_id)
-    link_inspection(disposal_check, "dump", asset.id)
+    disposal_check = require_inspection(
+        db, asset=asset, stage="DISPOSAL", inspection_id=body.inspection_id, actor=actor,
+        override_reason=body.photo_override_reason,
+    )
     # Plan item 9: nothing is disposed without an approved disposal request.
     from app.services.approvals import require_disposal_approval
 
     require_disposal_approval(db, asset, performed_by)
+    link_inspection(db, disposal_check, "dump", asset.id)
 
     asn = _current_assignment(db, asset.id)
     if asn:

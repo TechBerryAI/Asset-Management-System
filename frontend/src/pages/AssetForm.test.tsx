@@ -124,10 +124,10 @@ describe('Add asset: uploading a bill fills the form', () => {
     vendor_name: 'Quick Systems',
   };
 
-  function renderWithBill() {
+  function renderWithBill(result: typeof bill = bill) {
     mockedApi.mockImplementation((path: string) => {
       if (path === '/api/assets/types') return Promise.resolve(types);
-      if (path === '/api/invoice-imports/autofill') return Promise.resolve(bill);
+      if (path === '/api/invoice-imports/autofill') return Promise.resolve(result);
       return Promise.reject(new Error(`unexpected ${path}`));
     });
     return render(
@@ -176,6 +176,32 @@ describe('Add asset: uploading a bill fills the form', () => {
     await user.clear(screen.getByRole('textbox', { name: /Model/ }));
     await user.type(screen.getByRole('textbox', { name: /Model/ }), 'Latitude 5455');
     expect(screen.getByRole('textbox', { name: /Model/ })).toHaveValue('Latitude 5455');
+  });
+
+  it('applies the warranty the bill states and keeps what was typed where the bill read nothing', async () => {
+    const user = userEvent.setup();
+    renderWithBill({ ...bill, fields: { ...bill.fields, warranty_months: 36 } } as typeof bill);
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Asset type' }), '5');
+    await user.type(screen.getByRole('textbox', { name: /Location/ }), 'Pune office');
+    await user.type(screen.getByRole('textbox', { name: /Notes/ }), 'Bought for the new joiners');
+    await user.upload(screen.getByLabelText('Upload bill'), new File(['%PDF-1.4'], 'bill.pdf', { type: 'application/pdf' }));
+
+    expect(await screen.findByText(/Filled from bill.pdf: .*Warranty/)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /Warranty period/ })).toHaveValue('36');
+    // The bill read no location or notes, so what was typed stays.
+    expect(screen.getByRole('textbox', { name: /Location/ })).toHaveValue('Pune office');
+    expect(screen.getByRole('textbox', { name: /Notes/ })).toHaveValue('Bought for the new joiners');
+  });
+
+  it('says so when nothing could be matched, and leaves the form as it was', async () => {
+    const user = userEvent.setup();
+    renderWithBill({ ...bill, fields: {}, specs: {}, notes: ['Nothing could be matched on this bill. Enter the details by hand.'], unit_count: 0 } as unknown as typeof bill);
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Asset type' }), '5');
+    await user.type(screen.getByRole('textbox', { name: /Brand/ }), 'Typed by hand');
+    await user.upload(screen.getByLabelText('Upload bill'), new File(['%PDF-1.4'], 'bill.pdf', { type: 'application/pdf' }));
+
+    expect(await screen.findByText('Nothing could be matched on bill.pdf.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Brand/ })).toHaveValue('Typed by hand');
   });
 
   it('refuses a file that is not a PDF or an image without calling the server', async () => {

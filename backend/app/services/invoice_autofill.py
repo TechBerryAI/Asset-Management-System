@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models.asset import AssetType
+from app.services.invoice_asset_types import kind_is_type
 from app.services.invoice_extraction import (
+    TYPE_KEYWORDS,
     ExtractedLine,
     Extraction,
     extract,
@@ -106,14 +108,57 @@ def _unit_count(result: Extraction) -> int:
     return max(sum(line.quantity for line in result.lines), len(result.serials), 0)
 
 
-def _choose_line(lines: list[ExtractedLine], type_code: str | None) -> ExtractedLine | None:
+def _choose_line(lines: list[ExtractedLine], asset_type: AssetType | None) -> ExtractedLine | None:
     if not lines:
         return None
-    if type_code:
+    if asset_type is not None:
         for line in lines:
-            if (line.type_code or "").upper() == type_code.upper():
+            if kind_is_type(line.type_code, asset_type):
                 return line
     return lines[0]
+
+
+def _label(line: ExtractedLine) -> str:
+    return " ".join(part for part in (line.brand, line.model) if part) or (line.description or "")[:40]
+
+
+def _line_note(lines: list[ExtractedLine], line: ExtractedLine, asset_type: AssetType | None) -> str | None:
+    """Why the item that was filled in may not be the one the person means; None when it clearly is.
+
+    A line of another kind is reported separately ("reads as a Laptop, but ..."). This covers the two cases where
+    the choice is a guess: several lines of the chosen kind, and no line the reader could recognise at all.
+    """
+    if asset_type is None:
+        return None
+    matches = [candidate for candidate in lines if kind_is_type(candidate.type_code, asset_type)]
+    if len(matches) > 1:
+        return (
+            f"The bill lists {len(matches)} {asset_type.name} lines; the first ({_label(line)}) was filled in. "
+            "Check it is the right one."
+        )
+    if not matches and not line.type_code:
+        recognised = any(kind_is_type(kind, asset_type) for kind, _ in TYPE_KEYWORDS)
+        if recognised or len(lines) > 1:
+            return (
+                f"No line on this bill matches the selected asset type ({asset_type.name}); the first item "
+                f"({_label(line)}) was filled in. Check it is the right one."
+            )
+    return None
+
+
+def _serial_for(line: ExtractedLine | None, lines: list[ExtractedLine], serials: list[str]) -> str | None:
+    """The serial number of the item that was filled in, never one printed under another item.
+
+    The serials printed under the item come first. When the layout lists them apart from the items (so no item has
+    its own), the bill's first serial belongs to the first item only.
+    """
+    if line is None:
+        return serials[0] if serials else None
+    if line.serials:
+        return line.serials[0]
+    if not any(candidate.serials for candidate in lines) and serials and (len(lines) <= 1 or line is lines[0]):
+        return serials[0]
+    return None
 
 
 MAIN_KEYS = {"brand", "model", "serial_number", "purchase_cost", "purchase_date", "warranty_months"}
@@ -201,7 +246,7 @@ def autofill(db: Session, upload: UploadFile, asset_type_id: int | None, fields_
     if result.error:
         return out
 
-    line = _choose_line(result.lines, asset_type.code if asset_type else None)
+    line = _choose_line(result.lines, asset_type)
     fields: dict[str, Any] = out["fields"]
     conf: dict[str, str] = out["confidence"]
 
@@ -237,15 +282,21 @@ def autofill(db: Session, upload: UploadFile, asset_type_id: int | None, fields_
             "storage_type": kind,
         }
         out["specs"] = {k: v for k, v in specs.items() if v}
-        if asset_type and line.type_code and line.type_code.upper() != asset_type.code.upper():
+        if asset_type and line.type_code and not kind_is_type(line.type_code, asset_type):
             out["notes"].append(
                 f"The bill reads as a {line.type_code.title()}, but {asset_type.name} is selected. Check the asset type."
             )
+        guess = _line_note(result.lines, line, asset_type)
+        if guess:
+            out["notes"].append(guess)
     elif header.get("grand_total") is not None and count <= 1:
         put("purchase_cost", str(header["grand_total"]), "low")
 
-    if result.serials:
-        put("serial_number", result.serials[0], "high")
+    serial = _serial_for(line, result.lines, result.serials)
+    if serial:
+        put("serial_number", serial, "high")
+    elif result.serials and line is not None:
+        out["notes"].append("The serial numbers on this bill are printed under other items, so none was filled in for this one.")
     if count > 1:
         others = f" Serial numbers on the bill: {', '.join(result.serials)}." if len(result.serials) > 1 else ""
         out["notes"].append(

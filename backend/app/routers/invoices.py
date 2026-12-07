@@ -56,8 +56,12 @@ class ImportOut(BaseModel):
     vendor_gstin: str | None = None
     invoice_no: str | None = None
     invoice_date: date | None = None
+    due_date: date | None = None
     po_number: str | None = None
     subtotal: Decimal | None = None
+    cgst: Decimal | None = None
+    sgst: Decimal | None = None
+    igst: Decimal | None = None
     tax_total: Decimal | None = None
     grand_total: Decimal | None = None
     currency: str
@@ -99,10 +103,15 @@ class ReviewIn(BaseModel):
     vendor_gstin: str | None = Field(None, max_length=20)
     invoice_no: str | None = Field(None, max_length=60)
     invoice_date: date | None = None
+    due_date: date | None = None
     po_number: str | None = Field(None, max_length=60)
-    subtotal: Decimal | None = Field(None, ge=0)
-    tax_total: Decimal | None = Field(None, ge=0)
-    grand_total: Decimal | None = Field(None, ge=0)
+    currency: str | None = Field(None, pattern=r"^[A-Za-z]{3}$")
+    subtotal: Decimal | None = Field(None, ge=0, max_digits=14, decimal_places=2)
+    cgst: Decimal | None = Field(None, ge=0, max_digits=14, decimal_places=2)
+    sgst: Decimal | None = Field(None, ge=0, max_digits=14, decimal_places=2)
+    igst: Decimal | None = Field(None, ge=0, max_digits=14, decimal_places=2)
+    tax_total: Decimal | None = Field(None, ge=0, max_digits=14, decimal_places=2)
+    grand_total: Decimal | None = Field(None, ge=0, max_digits=14, decimal_places=2)
     items: list[ItemIn] | None = None
 
 

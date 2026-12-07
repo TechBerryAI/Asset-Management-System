@@ -106,7 +106,7 @@ def assign(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_write("assignments")),
 ):
-    asn = lifecycle_service.assign_asset(db, body, current_user.full_name)
+    asn = lifecycle_service.assign_asset(db, body, current_user.full_name, actor=current_user)
     sync_asset_health(db, [body.asset_id], performed_by=current_user.full_name)
     asn = _assignment_query(db).filter(AssetAssignment.id == asn.id).first()
     if not asn:
@@ -120,7 +120,7 @@ def return_asset(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_write("returns")),
 ):
-    ret = lifecycle_service.return_asset(db, body, current_user.full_name)
+    ret = lifecycle_service.return_asset(db, body, current_user.full_name, actor=current_user)
     sync_asset_health(db, [body.asset_id], performed_by=current_user.full_name)
     ret = (
         db.query(AssetReturn)
@@ -236,7 +236,7 @@ def create_repair(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_write("repairs")),
 ):
-    repair = lifecycle_service.start_repair(db, body, current_user.full_name)
+    repair = lifecycle_service.start_repair(db, body, current_user.full_name, actor=current_user)
     sync_asset_health(db, [body.asset_id], performed_by=current_user.full_name)
     return _repair_response(db, _repair_with_asset(db, repair.id))
 
@@ -260,7 +260,7 @@ def complete_repair(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_write("repairs")),
 ):
-    repair = lifecycle_service.complete_repair(db, repair_id, body, current_user.full_name)
+    repair = lifecycle_service.complete_repair(db, repair_id, body, current_user.full_name, actor=current_user)
     sync_asset_health(db, [repair.asset_id], performed_by=current_user.full_name)
     return _repair_response(db, _repair_with_asset(db, repair.id))
 
@@ -283,7 +283,7 @@ def dump_asset(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_write("assets")),
 ):
-    asset = lifecycle_service.dump_asset(db, body, current_user.full_name)
+    asset = lifecycle_service.dump_asset(db, body, current_user.full_name, actor=current_user)
     result = {"id": asset.id, "asset_code": asset.asset_code, "status": asset.status}
     sync_asset_health(db, [body.asset_id], performed_by=current_user.full_name)
     return result

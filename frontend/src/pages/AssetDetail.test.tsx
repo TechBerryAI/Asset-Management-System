@@ -14,10 +14,13 @@ vi.mock('../api/client', () => ({
   triggerBlobDownload: vi.fn(),
 }));
 
+// Photo evidence is for the IT Admin department; the tests choose who is signed in.
+const auth = vi.hoisted(() => ({ isItAdmin: false }));
 vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({
     canRead: () => true,
     canWrite: () => true,
+    isItAdmin: auth.isItAdmin,
   }),
 }));
 
@@ -482,6 +485,7 @@ describe('AssetDetail approval requests', () => {
     ordered_by: null,
     can_quote: false,
     can_order: false,
+    can_complete: false,
     can_resend: false,
     can_reassign: false,
     quoted_amount: null,
@@ -565,5 +569,136 @@ describe('AssetDetail source invoice', () => {
     renderPage();
     const section = (await screen.findByRole('heading', { name: 'Attachments' })).closest('section') as HTMLElement;
     expect(within(section).queryByText(/Registered from invoice/)).toBeNull();
+  });
+});
+
+describe('AssetDetail photo evidence on the return form', () => {
+  beforeEach(() => {
+    mockedApi.mockReset();
+    auth.isItAdmin = false;
+  });
+
+  const rule = { stage: 'RETURN', label: 'Return by employee', required: true, min_photos: 3, applies: true };
+
+  function mockReturn(returned: (body: unknown) => void = vi.fn()) {
+    const asset = detail();
+    mockedApi.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === '/api/assets/7') return Promise.resolve(asset);
+      if (path === '/api/assets/7/history') return Promise.resolve(auditRecords);
+      if (path === '/api/assets/7/health') return Promise.resolve(healthyHealth());
+      if (path === '/api/employees') return Promise.resolve([]);
+      if (path === '/api/assets/7/inspections') return Promise.resolve([]);
+      if (path.startsWith('/api/inspections/template')) {
+        return Promise.resolve({
+          asset_id: 7,
+          asset_code: 'AST-CPU-00001',
+          kind: 'computer',
+          rule,
+          checklist: [],
+          check_values: [],
+          overall_conditions: ['Good', 'Damaged', 'Beyond repair'],
+          photo_slots: ['Front', 'Back', 'Screen on'],
+          previous_inspection_id: null,
+        });
+      }
+      if (path === '/api/returns') {
+        returned(JSON.parse(String(init?.body)));
+        return Promise.resolve({ missing_accessories: [], unexpected_accessories: [] });
+      }
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+    return returned;
+  }
+
+  function renderWithNotice() {
+    return render(
+      <NoticeProvider>
+        <MemoryRouter initialEntries={['/assets/7']}>
+          <Routes>
+            <Route path="/assets/:id" element={<AssetDetail />} />
+          </Routes>
+        </MemoryRouter>
+      </NoticeProvider>,
+    );
+  }
+
+  function requested(prefix: string) {
+    return mockedApi.mock.calls.some(([path]) => String(path).startsWith(prefix));
+  }
+
+  it('is not shown to someone who is not an IT Admin, and nothing is asked of the server for it', async () => {
+    const user = userEvent.setup();
+    const returned = mockReturn();
+    renderWithNotice();
+
+    await user.click(await screen.findByRole('button', { name: 'Return' }));
+    expect(screen.getByRole('combobox', { name: 'Condition' })).toBeInTheDocument();
+    expect(screen.queryByText(/Photo proof/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /cannot provide the photos/i })).not.toBeInTheDocument();
+    expect(requested('/api/inspections')).toBe(false);
+    expect(requested('/api/assets/7/inspections')).toBe(false);
+    expect(screen.queryByRole('heading', { name: 'Condition checks' })).not.toBeInTheDocument();
+
+    // The server decides: the request carries no claim of its own.
+    await user.click(screen.getByRole('button', { name: 'Confirm return' }));
+    expect(returned).toHaveBeenCalledWith(expect.objectContaining({ inspection_id: null, photo_override_reason: null }));
+  });
+
+  it('shows an IT Admin the photo section, and refuses to save without the required photos', async () => {
+    auth.isItAdmin = true;
+    const user = userEvent.setup();
+    const returned = mockReturn();
+    renderWithNotice();
+
+    await user.click(await screen.findByRole('button', { name: 'Return' }));
+    expect(await screen.findByText(/Required: upload at least 3 photo/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm return' }));
+
+    const message = await screen.findByText(/Return by employee needs at least 3 photo\(s\); 0 added/);
+    expect(message.closest('.modal')).not.toBeNull();
+    expect(returned).not.toHaveBeenCalled();
+    expect(mockedApi.mock.calls.some(([path, init]) => path === '/api/inspections' && (init as RequestInit)?.method === 'POST')).toBe(false);
+  });
+
+  it('needs a reason to override, then records the override with the return and uploads no photo', async () => {
+    auth.isItAdmin = true;
+    const user = userEvent.setup();
+    const returned = mockReturn();
+    renderWithNotice();
+
+    await user.click(await screen.findByRole('button', { name: 'Return' }));
+    await user.click(await screen.findByRole('checkbox', { name: /cannot provide the photos/i }));
+    expect(screen.getByText(/recorded as an override, not as photos/i)).toBeInTheDocument();
+
+    // No reason: the return is not sent.
+    await user.click(screen.getByRole('button', { name: 'Confirm return' }));
+    expect((await screen.findAllByText('Enter the reason the photos cannot be provided.')).length).toBeGreaterThan(0);
+    expect(returned).not.toHaveBeenCalled();
+
+    await user.type(screen.getByRole('textbox', { name: /reason the photos cannot be provided/i }), '  Camera is broken  ');
+    await user.click(screen.getByRole('button', { name: 'Confirm return' }));
+
+    expect(returned).toHaveBeenCalledWith(
+      expect.objectContaining({ asset_id: 7, inspection_id: null, photo_override_reason: 'Camera is broken' }),
+    );
+    expect(await screen.findByText('AST-CPU-00001 returned. It is now available.')).toBeInTheDocument();
+    expect(mockedApi.mock.calls.some(([path]) => path === '/api/inspections')).toBe(false);
+  });
+
+  it('shows the server message when the server refuses the override', async () => {
+    auth.isItAdmin = true;
+    const user = userEvent.setup();
+    mockReturn(() => {
+      throw new Error('Photo evidence is handled by IT Admin users only.');
+    });
+    renderWithNotice();
+
+    await user.click(await screen.findByRole('button', { name: 'Return' }));
+    await user.click(await screen.findByRole('checkbox', { name: /cannot provide the photos/i }));
+    await user.type(screen.getByRole('textbox', { name: /reason the photos cannot be provided/i }), 'Camera is broken');
+    await user.click(screen.getByRole('button', { name: 'Confirm return' }));
+
+    const message = await screen.findByText('Photo evidence is handled by IT Admin users only.');
+    expect(message.closest('.modal')).not.toBeNull();
   });
 });

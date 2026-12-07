@@ -3,23 +3,32 @@
 A condition check with photos is recorded first (record_inspection), then the
 return or repair-dispatch that needs it names its id. require_inspection() refuses
 the action when the stage's rule asks for photos and none (or too few) were taken.
+
+Photo evidence belongs to the IT Admin department only: taking a check, seeing one, attaching
+one to an action and overriding the rule are all refused for anyone else, whatever the request
+says. An IT Admin who genuinely cannot provide the photos may override the rule with a reason;
+that is recorded as an override in the asset's audit trail and never as photos.
 """
 
 from __future__ import annotations
 
 import copy
 import json
+from dataclasses import dataclass
 from datetime import date, timedelta, timezone
 from typing import Any
 
 from fastapi import HTTPException, UploadFile
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.access import FORBIDDEN_IT_ADMIN, FORBIDDEN_PHOTO_RULES, can_manage_photo_rules, is_it_admin
 from app.models.asset import Asset, AssetAssignment
 from app.models.files import ACCEPTED_CONDITIONS, INSPECTION_STAGES, AssetInspection, StoredFile
+from app.models.user import User
 from app.services.app_settings import get_setting, put_setting
 from app.services.audit_trail import log_event
 from app.services.file_store import check_photo_upload, store_photo
+from app.services.history import append_history
 
 SETTING_KEY = "inspection_rules"
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -76,7 +85,14 @@ def get_rules(db: Session) -> dict[str, Any]:
     return get_setting(db, SETTING_KEY, DEFAULT_RULES)
 
 
-def save_rules(db: Session, value: dict[str, Any], updated_by: str) -> dict[str, Any]:
+def save_rules(db: Session, value: dict[str, Any], updated_by: str, actor: User | None = None) -> dict[str, Any]:
+    """Store the photo rules. Only an active Admin or IT Admin (the signed-in account, read by the server) may.
+
+    The route checks this too; it is repeated here so no other caller can change the rules without it.
+    Changing the rules is not photo evidence: that stays IT Admin only.
+    """
+    if not can_manage_photo_rules(actor):
+        raise HTTPException(status_code=403, detail=FORBIDDEN_PHOTO_RULES)
     rules = copy.deepcopy(DEFAULT_RULES)
     applies = value.get("applies_to", rules["applies_to"])
     if applies not in ("all", "tracked", "computers"):
@@ -273,6 +289,27 @@ def record_inspection(
     return inspection
 
 
+@dataclass
+class PhotoGate:
+    """How the photo rule of one action was met: with a condition check, an override, or not needed."""
+
+    asset: Asset
+    stage: str
+    actor: User | None
+    inspection: AssetInspection | None = None
+    override_reason: str | None = None
+
+    @property
+    def active(self) -> bool:
+        return self.inspection is not None or self.override_reason is not None
+
+
+NEEDS_IT_ADMIN = (
+    "This step needs photo evidence, and only an IT Admin can provide it. "
+    "Ask an IT Admin to complete this step."
+)
+
+
 def require_inspection(
     db: Session,
     *,
@@ -280,23 +317,50 @@ def require_inspection(
     stage: str,
     inspection_id: int | None,
     since: date | None = None,
-) -> AssetInspection | None:
-    """The check this action relies on, or a refusal when the stage needs one.
+    actor: User | None = None,
+    override_reason: str | None = None,
+) -> PhotoGate:
+    """What this action relies on for its photo rule, or a refusal.
 
     The check must be for this asset and stage, not already used by another action,
-    taken on or after `since`, and have the photos the rule asks for.
+    taken on or after `since`, and have the photos the rule asks for. An IT Admin may instead
+    give a reason for not providing them (override). `actor` is the signed-in account, read by
+    the server; without one nothing is allowed through.
     """
     rule = rule_for(db, asset, stage)
+    gate = PhotoGate(asset=asset, stage=stage, actor=actor)
+    allowed = is_it_admin(actor)
+    overriding = override_reason is not None
+    reason = (override_reason or "").strip()
+    if (inspection_id is not None or overriding) and not allowed:
+        raise HTTPException(status_code=403, detail=FORBIDDEN_IT_ADMIN)
     if inspection_id is None:
+        if overriding:
+            if not rule["required"]:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Photos are not required for this step ({rule['label'].lower()}), so there is nothing to override.",
+                )
+            if not reason:
+                raise HTTPException(status_code=400, detail="Enter the reason the photos cannot be provided.")
+            gate.override_reason = reason
+            return gate
         if rule["required"]:
+            if not allowed:
+                raise HTTPException(status_code=403, detail=NEEDS_IT_ADMIN)
             raise HTTPException(
                 status_code=400,
                 detail=(
                     f"A condition check with photos is required before saving this "
-                    f"({rule['label'].lower()}, at least {rule['min_photos']} photo(s))."
+                    f"({rule['label'].lower()}, at least {rule['min_photos']} photo(s)). "
+                    "If the photos cannot be provided, override the requirement with a reason."
                 ),
             )
-        return None
+        return gate
+    if overriding:
+        raise HTTPException(
+            status_code=400, detail="Attach the condition check or override the photo requirement, not both."
+        )
     inspection = (
         db.query(AssetInspection).filter(AssetInspection.id == inspection_id).with_for_update().first()
     )
@@ -315,13 +379,44 @@ def require_inspection(
         raise HTTPException(
             status_code=400, detail=f"That condition check has too few photos (needs {rule['min_photos']})."
         )
-    return inspection
+    gate.inspection = inspection
+    return gate
 
 
-def link_inspection(inspection: AssetInspection | None, related_type: str, related_id: int) -> None:
-    if inspection is not None:
-        inspection.related_type = related_type
-        inspection.related_id = related_id
+def link_inspection(db: Session, gate: PhotoGate, related_type: str, related_id: int) -> None:
+    """Tie what the rule was met with to the action it was for.
+
+    A check is linked to the action. An override is written to the asset's audit trail as a row of
+    its own: who, which asset, which stage, when (the row's time) and why. No photo record is made,
+    so an overridden stage never looks like it has photographs.
+    """
+    if gate.inspection is not None:
+        gate.inspection.related_type = related_type
+        gate.inspection.related_id = related_id
+    if gate.override_reason is None:
+        return
+    asset, actor = gate.asset, gate.actor
+    label = STAGE_LABELS.get(gate.stage, gate.stage)
+    append_history(
+        db,
+        asset_id=asset.id,
+        action="PHOTO_OVERRIDE",
+        description=f"Photo requirement overridden ({label}): {gate.override_reason}",
+        performed_by=actor.full_name if actor else None,
+        metadata={
+            "stage": gate.stage,
+            "stage_label": label,
+            "reason": gate.override_reason,
+            "asset_code": asset.asset_code,
+            "overridden_by_user_id": actor.id if actor else None,
+            "overridden_by": actor.full_name if actor else None,
+            "overridden_by_email": actor.email if actor else None,
+            "related_type": related_type,
+            "related_id": related_id,
+            "photos_provided": 0,
+        },
+        audit_scope=("asset_override", asset.id),
+    )
 
 
 def photos_for(db: Session, inspection_ids: list[int]) -> dict[int, list[StoredFile]]:

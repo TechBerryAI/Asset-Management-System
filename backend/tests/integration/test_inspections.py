@@ -17,11 +17,31 @@ from sqlalchemy.orm import Session
 from app.models.asset import Asset, AssetAssignment, AssetType
 from app.models.audit_log import AuditLog
 from app.models.employee import Employee
+from app.core.security import hash_password
 from app.models.files import AssetInspection, StoredFile
+from app.models.user import User
 from app.models.vendor import Vendor
 from tests.fixtures.users import _login_headers
 
 pytestmark = pytest.mark.photo_rules
+
+@pytest.fixture
+def auth_headers(client: TestClient, db: Session) -> dict[str, str]:
+    """The signed-in person is an Admin of the IT Admin department: condition photos are IT Admin evidence."""
+    db.add(
+        User(
+            email="itadmin@test.com",
+            full_name="Admin User",
+            hashed_password=hash_password("AdminPass123!"),
+            role="Admin",
+            department="IT Admin",
+            permissions={},
+            is_active=True,
+        )
+    )
+    db.commit()
+    return _login_headers(client, "itadmin@test.com", "AdminPass123!")
+
 
 LAPTOP_CHECKS = {
     "screen": "OK",
@@ -271,7 +291,7 @@ def test_smaller_items_need_one_photo_and_consumables_none(
 
 
 @pytest.mark.integration
-def test_only_admins_change_the_rules(client: TestClient, auth_headers: dict, user_with_permissions, laptop: Asset):
+def test_only_admins_and_it_admins_change_the_rules(client: TestClient, auth_headers: dict, user_with_permissions, laptop: Asset):
     rules = client.get("/api/settings/inspection-rules", headers=auth_headers).json()
     rules["stages"]["RETURN"]["required"] = False
     saved = client.put("/api/settings/inspection-rules", headers=auth_headers, json=rules)

@@ -10,9 +10,18 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.access import can_read, can_write, is_admin
+from app.core.access import (
+    FORBIDDEN_PHOTO_RULES,
+    FORBIDDEN_READ,
+    FORBIDDEN_WRITE,
+    can_manage_photo_rules,
+    can_read,
+    can_write,
+    is_admin,
+    is_it_admin,
+)
 from app.core.database import get_db
-from app.core.deps import get_current_user, require_admin, require_any_write, require_read_or_write
+from app.core.deps import get_current_user, require_it_admin
 from app.models.asset import Asset
 from app.models.files import AssetInspection, StoredFile
 from app.models.user import User
@@ -22,8 +31,29 @@ from app.services import inspections as svc
 router = APIRouter(prefix="/api", tags=["inspections"])
 
 INSPECTORS = ("returns", "repairs", "assets", "assignments")
-can_take_check = require_any_write(*INSPECTORS)
-can_view_checks = require_read_or_write("assets", "returns", "repairs", "assignments")
+
+
+# Photo evidence is for the IT Admin department only. That is read from the saved account, then the
+# usual module access is still needed, so nothing else about permissions is loosened.
+def can_take_check(current_user: User = Depends(require_it_admin)) -> User:
+    if any(can_write(current_user, module) for module in INSPECTORS):
+        return current_user
+    raise HTTPException(status_code=403, detail=FORBIDDEN_WRITE)
+
+
+def can_view_checks(current_user: User = Depends(require_it_admin)) -> User:
+    if can_read(current_user, "assets") or any(can_write(current_user, module) for module in INSPECTORS):
+        return current_user
+    raise HTTPException(status_code=403, detail=FORBIDDEN_READ)
+
+
+# The photo rules decide which steps need photographs. The Admin role or the IT Admin department changes
+# them, read from the saved, active account; nobody else. That is configuration only: the photo evidence
+# itself (upload, view, verify, override, finishing a photo step) stays IT Admin only.
+def can_change_rules(current_user: User = Depends(get_current_user)) -> User:
+    if not can_manage_photo_rules(current_user):
+        raise HTTPException(status_code=403, detail=FORBIDDEN_PHOTO_RULES)
+    return current_user
 
 
 class PhotoOut(BaseModel):
@@ -197,10 +227,11 @@ def inspection_with_previous(
 
 
 def _may_open(user: User, entity_type: str) -> bool:
+    if entity_type == "inspection":
+        # Condition photos are IT Admin evidence. Not even the Admin role opens them without the department.
+        return is_it_admin(user) and (can_read(user, "assets") or any(can_write(user, m) for m in INSPECTORS))
     if is_admin(user):
         return True
-    if entity_type == "inspection":
-        return can_read(user, "assets") or any(can_write(user, m) for m in INSPECTORS)
     if entity_type == "invoice_import":
         return can_read(user, "invoices")
     if entity_type in ("approval", "quote"):
@@ -212,6 +243,17 @@ def _may_open(user: User, entity_type: str) -> bool:
     return False
 
 
+def _may_open_file(db: Session, user: User, row) -> bool:
+    """A request's supporting documents are as private as the request itself, so they follow its visibility."""
+    if row.entity_type == "approval":
+        from app.models.approval import ApprovalRequest
+        from app.services import approvals
+
+        req = db.get(ApprovalRequest, row.entity_id)
+        return req is not None and approvals.can_view(db, user, req, module_read=can_read(user, "approvals"))
+    return _may_open(user, row.entity_type)
+
+
 @router.get("/files/{file_id}")
 def download_file(
     file_id: int,
@@ -220,7 +262,7 @@ def download_file(
     current_user: User = Depends(get_current_user),
 ):
     row = file_store.load(db, file_id, thumbnail=thumb)
-    if not _may_open(current_user, row.entity_type):
+    if not _may_open_file(db, current_user, row):
         raise HTTPException(status_code=403, detail="You do not have access to this file.")
     data = row.thumbnail_data if thumb and row.thumbnail_data else row.file_data
     disposition = "inline" if row.content_type.startswith("image/") or row.content_type == "application/pdf" else "attachment"
@@ -238,7 +280,7 @@ def download_file(
 @router.get("/files/{file_id}/verify")
 def verify_file(file_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     row, ok = file_store.verify(db, file_id)
-    if not _may_open(current_user, row.entity_type):
+    if not _may_open_file(db, current_user, row):
         raise HTTPException(status_code=403, detail="You do not have access to this file.")
     return {
         "id": row.id,
@@ -258,5 +300,5 @@ def read_rules(db: Session = Depends(get_db), _: User = Depends(get_current_user
 
 
 @router.put("/settings/inspection-rules", response_model=InspectionRules)
-def write_rules(body: InspectionRules, db: Session = Depends(get_db), current_user: User = Depends(require_admin)):
-    return svc.save_rules(db, body.model_dump(), current_user.full_name)
+def write_rules(body: InspectionRules, db: Session = Depends(get_db), current_user: User = Depends(can_change_rules)):
+    return svc.save_rules(db, body.model_dump(), current_user.full_name, actor=current_user)

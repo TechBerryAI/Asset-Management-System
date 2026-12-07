@@ -122,6 +122,8 @@ def parent_database(migration_engine: Engine):
         conn.execute(text("CREATE SCHEMA public"))
         for statement in sql_statements(script):
             conn.exec_driver_sql(statement)
+        # schema.sql also holds a later revision's table (f7a3c1e9b5d2); it is not part of this baseline.
+        conn.execute(text("DROP TABLE IF EXISTS software_usage_entries CASCADE"))
         for table in sorted(SOFTWARE_TABLES):
             conn.execute(text(f"DROP TABLE IF EXISTS {table} CASCADE"))
         for function in sorted(SOFTWARE_FUNCTIONS):

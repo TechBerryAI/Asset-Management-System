@@ -6,11 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.core.access import (
     FORBIDDEN_ADMIN,
+    FORBIDDEN_IT_ADMIN,
     FORBIDDEN_READ,
     FORBIDDEN_WRITE,
     can_read,
     can_write,
     is_admin,
+    is_it_admin,
 )
 from app.core.database import get_db
 from app.core.security import decode_access_token
@@ -75,6 +77,13 @@ def get_current_user(
 def require_admin(current_user: User = Depends(get_current_user)) -> User:
     if not is_admin(current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=FORBIDDEN_ADMIN)
+    return current_user
+
+
+def require_it_admin(current_user: User = Depends(get_current_user)) -> User:
+    """Photo evidence is for the IT Admin department. The Admin role alone does not pass."""
+    if not is_it_admin(current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=FORBIDDEN_IT_ADMIN)
     return current_user
 
 

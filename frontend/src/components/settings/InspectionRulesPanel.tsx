@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
 import { useNotice } from '../../notice/NoticeContext';
 import type { InspectionRules } from '../../types';
 
@@ -14,6 +15,7 @@ const STAGES: { key: string; label: string }[] = [
 /** Which steps need a condition check with photos, and how many photos (plan item 5). */
 export default function InspectionRulesPanel() {
   const { notify } = useNotice();
+  const { canManagePhotoRules } = useAuth();
   const [rules, setRules] = useState<InspectionRules | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -25,7 +27,7 @@ export default function InspectionRulesPanel() {
   }, []);
 
   async function save() {
-    if (!rules) return;
+    if (!rules || !canManagePhotoRules) return;
     setSaving(true);
     setError('');
     try {
@@ -49,6 +51,9 @@ export default function InspectionRulesPanel() {
         A required step cannot be saved until a check with at least this many photos is taken. Values are
         examples from the plan; agree them with IT.
       </p>
+      {!canManagePhotoRules ? (
+        <p className="muted">Only an Admin or an IT Admin can change these rules. You can see them here.</p>
+      ) : null}
       {error ? <div className="alert error">{error}</div> : null}
       {!rules ? (
         <p className="muted">Loading…</p>
@@ -59,6 +64,7 @@ export default function InspectionRulesPanel() {
               Applies to
               <select
                 value={rules.applies_to}
+                disabled={!canManagePhotoRules}
                 onChange={(e) => setRules({ ...rules, applies_to: e.target.value as InspectionRules['applies_to'] })}
               >
                 <option value="tracked">All tracked asset types (not consumables)</option>
@@ -73,6 +79,7 @@ export default function InspectionRulesPanel() {
                 min={0}
                 max={12}
                 value={rules.other_types_min_photos}
+                disabled={!canManagePhotoRules}
                 onChange={(e) => setRules({ ...rules, other_types_min_photos: Number(e.target.value) })}
               />
             </label>
@@ -94,6 +101,7 @@ export default function InspectionRulesPanel() {
                       type="checkbox"
                       aria-label={`${stage.label} required`}
                       checked={rules.stages[stage.key]?.required ?? false}
+                      disabled={!canManagePhotoRules}
                       onChange={(e) => setStage(stage.key, { required: e.target.checked })}
                     />
                   </td>
@@ -104,6 +112,7 @@ export default function InspectionRulesPanel() {
                       max={12}
                       aria-label={`${stage.label} minimum photos`}
                       value={rules.stages[stage.key]?.min_photos ?? 0}
+                      disabled={!canManagePhotoRules}
                       onChange={(e) => setStage(stage.key, { min_photos: Number(e.target.value) })}
                     />
                   </td>
@@ -111,11 +120,13 @@ export default function InspectionRulesPanel() {
               ))}
             </tbody>
           </table>
-          <div className="form-actions">
-            <button type="button" className="btn primary" disabled={saving} onClick={() => void save()}>
-              {saving ? 'Saving…' : 'Save rules'}
-            </button>
-          </div>
+          {canManagePhotoRules ? (
+            <div className="form-actions">
+              <button type="button" className="btn primary" disabled={saving} onClick={() => void save()}>
+                {saving ? 'Saving…' : 'Save rules'}
+              </button>
+            </div>
+          ) : null}
         </>
       )}
     </section>

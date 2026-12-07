@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.models.asset import Asset
 from app.models.audit_log import AuditLog
 from app.models.email import EmailOutbox
+from app.models.user import User
 from app.models.vendor import Vendor
 from app.services import notifications
 from app.services.mail import MailError, SmtpConfig
@@ -133,10 +134,12 @@ def test_mail_only_goes_to_the_vendor_or_inside_the_company(
 
 
 @pytest.mark.integration
-def test_failed_send_retries_then_fails_and_alerts_the_it_admin(
+def test_failed_send_retries_then_fails_and_alerts_only_the_person_who_sent_it(
     client: TestClient, auth_headers: dict, repair_id: int, repair_vendor: Vendor, mail, db: Session
 ):
+    # The shared IT admin address is still used for vendor no-reply escalations, never for failure alerts.
     notifications.save_smtp_settings(db, {"it_admin_email": "it-admin@company.example.com"}, "Admin")
+    sender = db.query(User).filter(User.role == "Admin").first()
     mail.fail = True
     first = _send(client, auth_headers, repair_id, repair_vendor).json()
     assert (first["status"], first["attempts"]) == ("QUEUED", 1)
@@ -152,7 +155,8 @@ def test_failed_send_retries_then_fails_and_alerts_the_it_admin(
     row = db.get(EmailOutbox, first["id"])
     assert (row.status, row.attempts) == ("FAILED", 3)
     alert = db.query(EmailOutbox).filter(EmailOutbox.kind == "ALERT").one()
-    assert alert.to_addrs == "it-admin@company.example.com"
+    assert alert.to_addrs == sender.email and alert.to_addrs != "it-admin@company.example.com"
+    assert alert.subject == "Repair Request Email Failed"
 
     mail.fail = False
     retried = client.post(f"/api/email/outbox/{row.id}/retry", headers=auth_headers).json()

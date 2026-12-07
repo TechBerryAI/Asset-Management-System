@@ -1073,6 +1073,28 @@ CREATE TABLE software_attachments (
 
 CREATE INDEX ix_software_attachments_product_id ON software_attachments (product_id);
 
+-- Monthly usage of usage-based plans (AI spend). Alembic revision f7a3c1e9b5d2.
+CREATE TABLE software_usage_entries (
+    id               SERIAL PRIMARY KEY,
+    subscription_id  INTEGER        NOT NULL,
+    period           DATE           NOT NULL,
+    amount           NUMERIC(12, 2) NOT NULL,
+    currency         VARCHAR(3)     NOT NULL,
+    note             TEXT           NULL,
+    recorded_by      VARCHAR(255)   NULL,
+    actor_email      VARCHAR(255)   NULL,
+    created_at       TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
+    updated_at       TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT fk_software_usage_entries_subscription
+        FOREIGN KEY (subscription_id) REFERENCES software_subscriptions (id) ON DELETE CASCADE,
+    CONSTRAINT uq_software_usage_entries_subscription_period UNIQUE (subscription_id, period),
+    CONSTRAINT ck_software_usage_entries_amount CHECK (amount >= 0),
+    CONSTRAINT ck_software_usage_entries_first_of_month CHECK (EXTRACT(DAY FROM period) = 1)
+);
+
+CREATE INDEX ix_software_usage_entries_period ON software_usage_entries (period);
+
 COMMENT ON TABLE software_products IS 'Catalog of software products; separate from hardware assets.';
 COMMENT ON TABLE software_subscriptions IS 'Current commercial term for a software product plan.';
 COMMENT ON TABLE software_allocations IS 'Seat or entitlement allocations; revoke sets revoked_at.';
@@ -1080,6 +1102,7 @@ COMMENT ON TABLE software_renewal_terms IS 'Immutable prior and new term snapsho
 COMMENT ON TABLE software_cost_changes IS 'Append-only commercial amount changes from edits or renewals.';
 COMMENT ON TABLE software_history IS 'Human-readable software timeline; append-only.';
 COMMENT ON TABLE software_attachments IS 'Contracts and invoices for software products.';
+COMMENT ON TABLE software_usage_entries IS 'What a usage-based software plan (API, pay as you go) was billed each month.';
 
 -- =============================================================================
 -- Audit trail (append-only). Alembic revision d1a7e3c5b9f2.
@@ -1286,6 +1309,8 @@ CREATE TABLE email_outbox (
     escalated_at         TIMESTAMPTZ  NULL,
     created_by           VARCHAR(255) NULL,
     created_by_email     VARCHAR(255) NULL,
+    created_by_user_id   INTEGER      NULL REFERENCES users (id) ON DELETE SET NULL,
+    failure_alerted_at   TIMESTAMPTZ  NULL,
     created_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
 
@@ -1299,6 +1324,7 @@ CREATE INDEX ix_email_outbox_due ON email_outbox (status, next_attempt_at);
 CREATE INDEX ix_email_outbox_reminder ON email_outbox (next_reminder_at);
 CREATE INDEX ix_email_outbox_asset_id ON email_outbox (asset_id);
 CREATE INDEX ix_email_outbox_vendor_id ON email_outbox (vendor_id);
+CREATE INDEX ix_email_outbox_created_by_user_id ON email_outbox (created_by_user_id);
 
 COMMENT ON TABLE email_outbox IS 'Every email the system sends, with retries, reminders and replies.';
 
@@ -1539,8 +1565,12 @@ CREATE TABLE invoice_imports (
     vendor_gstin       VARCHAR(20)   NULL,
     invoice_no         VARCHAR(60)   NULL,
     invoice_date       DATE          NULL,
+    due_date           DATE          NULL,  -- Alembic revision a9d4b7e1c3f5
     po_number          VARCHAR(60)   NULL,
     subtotal           NUMERIC(14,2) NULL,
+    cgst               NUMERIC(14,2) NULL,  -- Alembic revision a9d4b7e1c3f5
+    sgst               NUMERIC(14,2) NULL,  -- Alembic revision a9d4b7e1c3f5
+    igst               NUMERIC(14,2) NULL,  -- Alembic revision a9d4b7e1c3f5
     tax_total          NUMERIC(14,2) NULL,
     grand_total        NUMERIC(14,2) NULL,
     currency           VARCHAR(3)    NOT NULL DEFAULT 'INR',

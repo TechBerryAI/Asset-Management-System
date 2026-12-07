@@ -15,7 +15,17 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.deps import require_read
 from app.models.user import User
-from app.schemas.ai_spend import AiDepartmentRow, AiRenewalRow, AiSpendSummary, AiToolRow, AiTrendPoint
+from app.schemas.ai_spend import (
+    AiAlert,
+    AiDepartmentRow,
+    AiNotCountedRow,
+    AiOneTimeRow,
+    AiRenewalRow,
+    AiSpendSummary,
+    AiToolRow,
+    AiTrendPoint,
+    AiUsageRow,
+)
 from app.services import ai_spend
 
 router = APIRouter(prefix="/api/ai-spend", tags=["ai-spend"])
@@ -56,6 +66,26 @@ def ai_renewals(
     return ai_spend.renewals(db, within_days=within_days)
 
 
+@router.get("/usage", response_model=list[AiUsageRow])
+def ai_usage(db: Session = Depends(get_db), _: User = Depends(reader)):
+    return ai_spend.usage_plans(db)
+
+
+@router.get("/one-time", response_model=list[AiOneTimeRow])
+def ai_one_time(db: Session = Depends(get_db), _: User = Depends(reader)):
+    return ai_spend.one_time_charges(db)
+
+
+@router.get("/not-counted", response_model=list[AiNotCountedRow])
+def ai_not_counted(db: Session = Depends(get_db), _: User = Depends(reader)):
+    return ai_spend.not_counted_plans(db)
+
+
+@router.get("/alerts", response_model=list[AiAlert])
+def ai_alerts(db: Session = Depends(get_db), _: User = Depends(reader)):
+    return ai_spend.alerts(db)
+
+
 def _sheet(wb: Workbook, title: str, headers: list[str], rows: list[list], first: bool = False) -> None:
     ws = wb.active if first else wb.create_sheet()
     ws.title = title
@@ -79,6 +109,10 @@ def _num(value) -> float | None:
     return float(value) if value is not None else None
 
 
+def _day(value: date | None) -> str:
+    return value.isoformat() if value else ""
+
+
 @router.get("/export")
 def ai_export(db: Session = Depends(get_db), _: User = Depends(reader)):
     today = date.today()
@@ -87,6 +121,10 @@ def ai_export(db: Session = Depends(get_db), _: User = Depends(reader)):
     departments = ai_spend.by_department(db, today)
     renewals = ai_spend.renewals(db, within_days=30)
     trend = ai_spend.trend(db, today)
+    usage = ai_spend.usage_plans(db, today)
+    one_time = ai_spend.one_time_charges(db, today)
+    not_counted = ai_spend.not_counted_plans(db, today)
+    alerts = ai_spend.alerts(db, today)
 
     wb = Workbook()
     summary_rows: list[list] = [
@@ -94,6 +132,8 @@ def ai_export(db: Session = Depends(get_db), _: User = Depends(reader)):
         ["Active AI tools", summary.active_tools, ""],
         ["Tools added this month", summary.tools_added_this_month, ""],
         ["Active plans", summary.active_plans, ""],
+        ["Usage and API plans", summary.usage_plans, ""],
+        ["Plans not counted yet (trial, pending, suspended)", summary.not_counted_plans, ""],
         ["Seats bought", summary.seats_bought, ""],
         ["Seats used", summary.seats_used, ""],
         ["Unused seats", summary.unused_seats, ""],
@@ -101,8 +141,21 @@ def ai_export(db: Session = Depends(get_db), _: User = Depends(reader)):
     ]
     for total in summary.totals:
         summary_rows += [
-            [f"Monthly spend ({total.currency})", _num(total.monthly), total.currency],
-            [f"Yearly spend ({total.currency})", _num(total.annual), total.currency],
+            [f"Monthly contracted ({total.currency})", _num(total.monthly), total.currency],
+            [f"Yearly contracted ({total.currency})", _num(total.annual), total.currency],
+            [f"Actual usage this month ({total.currency})", _num(total.usage_this_month), total.currency],
+            [
+                f"Usage budget not yet reported ({total.currency})",
+                _num(total.usage_budget_not_reported),
+                total.currency,
+            ],
+            [f"One-time AI charges this month ({total.currency})", _num(total.one_time_this_month), total.currency],
+            [f"One-time AI charges this year ({total.currency})", _num(total.one_time_this_year), total.currency],
+            [
+                f"Combined total this month: contracted + usage + one-time ({total.currency})",
+                _num(total.combined_this_month),
+                total.currency,
+            ],
             [f"Possible monthly saving ({total.currency})", _num(total.possible_saving_monthly), total.currency],
             [f"Plans without a price ({total.currency})", total.unpriced_plans, total.currency],
         ]
@@ -119,11 +172,12 @@ def ai_export(db: Session = Depends(get_db), _: User = Depends(reader)):
             "Seats bought",
             "Seats used",
             "Unused seats",
-            "Monthly cost",
-            "Yearly cost",
+            "Monthly contracted",
+            "Yearly contracted",
+            "Actual usage this month",
             "Possible monthly saving",
             "Next renewal",
-            "Onboarded",
+            "In use since",
         ],
         [
             [
@@ -137,9 +191,10 @@ def ai_export(db: Session = Depends(get_db), _: User = Depends(reader)):
                 t.unused_seats,
                 _num(t.monthly_cost),
                 _num(t.annual_cost),
+                _num(t.usage_this_month),
                 _num(t.possible_saving_monthly),
-                t.next_renewal_date.isoformat() if t.next_renewal_date else "",
-                t.onboarded_on.isoformat() if t.onboarded_on else "",
+                _day(t.next_renewal_date),
+                _day(t.onboarded_on),
             ]
             for t in tools
         ],
@@ -147,16 +202,34 @@ def ai_export(db: Session = Depends(get_db), _: User = Depends(reader)):
     _sheet(
         wb,
         "By department",
-        ["Department", "Currency", "Tools", "Seats bought", "Seats used", "Monthly cost", "Yearly cost"],
         [
-            [d.department, d.currency, d.tool_count, d.seats_bought, d.seats_used, _num(d.monthly_cost), _num(d.annual_cost)]
+            "Department",
+            "Currency",
+            "Tools",
+            "Seats bought",
+            "Seats used",
+            "Monthly contracted",
+            "Yearly contracted",
+            "Actual usage this month",
+        ],
+        [
+            [
+                d.department,
+                d.currency,
+                d.tool_count,
+                d.seats_bought,
+                d.seats_used,
+                _num(d.monthly_cost),
+                _num(d.annual_cost),
+                _num(d.usage_this_month),
+            ]
             for d in departments
         ],
     )
     _sheet(
         wb,
         "Renewals (30 days)",
-        ["Tool", "Plan", "Vendor", "Currency", "Period cost", "Renewal date", "Days left", "Auto renew"],
+        ["Tool", "Plan", "Vendor", "Currency", "Cost per billing cycle", "Renewal date", "Days left", "Auto renew"],
         [
             [
                 r.product_name,
@@ -164,19 +237,99 @@ def ai_export(db: Session = Depends(get_db), _: User = Depends(reader)):
                 r.vendor_name or "",
                 r.currency,
                 _num(r.period_cost),
-                r.renewal_date.isoformat() if r.renewal_date else "",
+                _day(r.renewal_date),
                 r.days_until_renewal,
                 "Yes" if r.auto_renew else "No",
             ]
             for r in renewals
         ],
     )
-    currencies = sorted({c for p in trend for c in p.monthly_by_currency})
+    currencies = sorted({c for p in trend for c in (*p.monthly_by_currency, *p.usage_by_currency, *p.one_time_by_currency)})
+    trend_headers = ["Month"]
+    for c in currencies:
+        trend_headers += [f"Monthly contracted ({c})", f"Actual usage ({c})", f"One-time AI charges ({c})"]
+    trend_rows = []
+    for p in trend:
+        row: list = [p.month]
+        for c in currencies:
+            row += [_num(p.monthly_by_currency.get(c)), _num(p.usage_by_currency.get(c)), _num(p.one_time_by_currency.get(c))]
+        trend_rows.append(row)
+    _sheet(wb, "Monthly trend", trend_headers, trend_rows)
     _sheet(
         wb,
-        "Monthly trend",
-        ["Month", *[f"Monthly spend ({c})" for c in currencies]],
-        [[p.month, *[_num(p.monthly_by_currency.get(c)) for c in currencies]] for p in trend],
+        "Usage and API",
+        [
+            "Tool",
+            "Plan",
+            "Department",
+            "Currency",
+            "Status",
+            "This month",
+            "Last month",
+            "Monthly budget",
+            "Basis",
+            "Over budget",
+            "Last month recorded",
+        ],
+        [
+            [
+                u.product_name,
+                u.plan_name,
+                u.department,
+                u.currency,
+                u.status,
+                _num(u.this_month),
+                _num(u.last_month),
+                _num(u.budget_monthly),
+                u.basis,
+                "Yes" if u.over_budget else "No",
+                u.last_recorded_month or "",
+            ]
+            for u in usage
+        ],
+    )
+    _sheet(
+        wb,
+        "One-time charges",
+        ["Tool", "Plan", "Vendor", "Department", "Currency", "Amount", "Charged on", "Status"],
+        [
+            [
+                o.product_name,
+                o.plan_name,
+                o.vendor_name or "",
+                o.department,
+                o.currency,
+                _num(o.amount),
+                _day(o.charged_on),
+                o.status,
+            ]
+            for o in one_time
+        ],
+    )
+    _sheet(
+        wb,
+        "Not counted yet",
+        ["Tool", "Plan", "Department", "Status", "Currency", "Monthly cost", "Trial ends", "Renewal date", "Why"],
+        [
+            [
+                n.product_name,
+                n.plan_name,
+                n.department,
+                n.status,
+                n.currency,
+                _num(n.monthly_cost),
+                _day(n.trial_end_date),
+                _day(n.renewal_date),
+                n.reason,
+            ]
+            for n in not_counted
+        ],
+    )
+    _sheet(
+        wb,
+        "Alerts",
+        ["Severity", "Type", "Tool", "Plan", "Message"],
+        [[a.severity, a.kind, a.product_name, a.plan_name or "", a.message] for a in alerts],
     )
     buf = io.BytesIO()
     wb.save(buf)

@@ -23,9 +23,16 @@ export default function ApprovalRequestForm({
   onClose: () => void;
   onSaved: (row: ApprovalRequestRow) => void;
 }) {
-  const { canRead } = useAuth();
+  const { canRead, isItAdmin } = useAuth();
   const editing = Boolean(initial);
-  const [type, setType] = useState<ApprovalType>(initial?.request_type ?? defaults?.request_type ?? 'PROCUREMENT');
+  // Only IT Admin raises a Procurement request (the server refuses anyone else). A replacement needs no approval.
+  const allowedTypes = (Object.keys(TYPE_LABELS) as ApprovalType[]).filter(
+    (t) => t !== 'REPLACEMENT' && (t !== 'PROCUREMENT' || isItAdmin),
+  );
+  const [type, setType] = useState<ApprovalType>(() => {
+    const wanted = initial?.request_type ?? defaults?.request_type ?? 'PROCUREMENT';
+    return initial || allowedTypes.includes(wanted) ? wanted : allowedTypes[0];
+  });
   const [assetId, setAssetId] = useState(String(initial?.asset_id ?? defaults?.asset_id ?? ''));
   const [vendorIds, setVendorIds] = useState<number[]>(initial?.vendor_ids ?? []);
   const [assets, setAssets] = useState<AssetListItem[]>([]);
@@ -123,7 +130,7 @@ export default function ApprovalRequestForm({
             Request type
             <select value={type} disabled={editing} onChange={(e) => setType(e.target.value as ApprovalType)}>
               {(Object.keys(TYPE_LABELS) as ApprovalType[])
-                .filter((t) => t !== 'REPLACEMENT' || type === 'REPLACEMENT') // a replacement needs no approval
+                .filter((t) => t === type || allowedTypes.includes(t))
                 .map((t) => (
                 <option key={t} value={t}>
                   {TYPE_LABELS[t]}
@@ -131,6 +138,7 @@ export default function ApprovalRequestForm({
               ))}
             </select>
           </label>
+          {!isItAdmin && !editing ? <p className="muted">Purchase (Procurement) requests are raised by IT Admin.</p> : null}
           <label>
             Title
             <input name="title" required minLength={3} maxLength={200} defaultValue={initial?.title ?? ''} />

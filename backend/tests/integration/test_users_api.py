@@ -122,6 +122,49 @@ def test_admin_cannot_change_own_role_or_status(client: TestClient, auth_headers
 
 
 @pytest.mark.integration
+def test_admin_cannot_change_own_department(client: TestClient, auth_headers: dict, admin_user: User, db):
+    # Moving yourself into IT Admin would hand yourself orders and photo evidence.
+    response = client.put(f"/api/users/{admin_user.id}", headers=auth_headers, json={"department": "IT Admin"})
+    assert response.status_code == 400
+    assert "cannot change your own department" in response.json()["detail"]
+    db.refresh(admin_user)
+    assert admin_user.department is None
+
+    # Neither can an Admin who already has a department leave it or swap it.
+    admin_user.department = "Operations"
+    db.commit()
+    for department in ("IT Admin", None, ""):
+        refused = client.put(f"/api/users/{admin_user.id}", headers=auth_headers, json={"department": department})
+        assert refused.status_code == 400, department
+    db.refresh(admin_user)
+    assert admin_user.department == "Operations"
+
+    # Saving the form with the department they already have is not a change.
+    same = client.put(f"/api/users/{admin_user.id}", headers=auth_headers, json={"department": "Operations"})
+    assert same.status_code == 200, same.text
+
+
+@pytest.mark.integration
+def test_another_admin_can_change_an_admins_department_and_it_is_audited(
+    client: TestClient, auth_headers: dict, admin_user: User, user_with_permissions, db
+):
+    other = user_with_permissions(email="second.admin@test.com", password="AdminPass123!", role="Admin")
+    changed = client.put(f"/api/users/{other.id}", headers=auth_headers, json={"department": "IT Admin"})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["department"] == "IT Admin"
+
+    # The new IT Admin still cannot move themselves out again.
+    theirs = _login_headers(client, "second.admin@test.com", "AdminPass123!")
+    refused = client.put(f"/api/users/{other.id}", headers=theirs, json={"department": "Accounts"})
+    assert refused.status_code == 400
+
+    from app.models.audit import AuditEvent
+
+    event = db.query(AuditEvent).filter(AuditEvent.action == "USER_UPDATED", AuditEvent.target == "second.admin@test.com").one()
+    assert event.details["department"] == {"from": None, "to": "IT Admin"}
+
+
+@pytest.mark.integration
 def test_admin_cannot_delete_own_account(client: TestClient, auth_headers: dict, admin_user: User):
     response = client.delete(f"/api/users/{admin_user.id}", headers=auth_headers)
     assert response.status_code == 400

@@ -379,6 +379,9 @@ def _clean_accessories(value: dict | None) -> dict | None:
 class AssignRequest(BaseModel):
     # Condition check with photos taken for this step (plan item 5).
     inspection_id: int | None = None
+    # IT Admin only: why the photos cannot be provided. The step then goes ahead without them and the
+    # override is recorded with the person, time, stage and this reason.
+    photo_override_reason: str | None = Field(default=None, max_length=500)
     asset_id: int
     kind: Literal["employee", "team"] = "employee"
     employee_id: int | None = None
@@ -447,6 +450,9 @@ class AssignRequest(BaseModel):
 class ReturnRequest(BaseModel):
     # Condition check with photos taken for this step (plan item 5).
     inspection_id: int | None = None
+    # IT Admin only: why the photos cannot be provided. The step then goes ahead without them and the
+    # override is recorded with the person, time, stage and this reason.
+    photo_override_reason: str | None = Field(default=None, max_length=500)
     asset_id: int
     return_date: date
     # None keeps the asset's current condition.
@@ -529,6 +535,9 @@ class UpdateMembersRequest(BaseModel):
 class RepairCreate(BaseModel):
     # Condition check with photos taken for this step (plan item 5).
     inspection_id: int | None = None
+    # IT Admin only: why the photos cannot be provided. The step then goes ahead without them and the
+    # override is recorded with the person, time, stage and this reason.
+    photo_override_reason: str | None = Field(default=None, max_length=500)
     asset_id: int
     repair_date: date
     problem: str
@@ -550,6 +559,9 @@ class RepairCreate(BaseModel):
 class RepairComplete(BaseModel):
     # Condition check with photos taken for this step (plan item 5).
     inspection_id: int | None = None
+    # IT Admin only: why the photos cannot be provided. The step then goes ahead without them and the
+    # override is recorded with the person, time, stage and this reason.
+    photo_override_reason: str | None = Field(default=None, max_length=500)
     returned_date: date
     repair_cost: Decimal | None = Field(default=None, ge=0)
     # Kept for older clients. A repair is cancelled through its own endpoint.
@@ -610,6 +622,9 @@ class RepairUpdate(BaseModel):
 class DumpRequest(BaseModel):
     # Condition check with photos taken for this step (plan item 5).
     inspection_id: int | None = None
+    # IT Admin only: why the photos cannot be provided. The step then goes ahead without them and the
+    # override is recorded with the person, time, stage and this reason.
+    photo_override_reason: str | None = Field(default=None, max_length=500)
     asset_id: int
     dump_date: date
     reason: str

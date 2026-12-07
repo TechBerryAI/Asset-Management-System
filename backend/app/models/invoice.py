@@ -43,8 +43,13 @@ class InvoiceImport(Base):
     vendor_gstin: Mapped[str | None] = mapped_column(String(20), nullable=True)
     invoice_no: Mapped[str | None] = mapped_column(String(60), nullable=True)
     invoice_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     po_number: Mapped[str | None] = mapped_column(String(60), nullable=True)
     subtotal: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    # The tax lines as printed. Which of them exists depends on the sale: CGST + SGST inside a state, IGST between states.
+    cgst: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    sgst: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    igst: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     tax_total: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     grand_total: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR", server_default="INR")

@@ -720,10 +720,19 @@ export interface AuditPage {
 
 export interface AiCurrencyAmount {
   currency: string;
+  /** Contracted: fixed recurring plans, per month. */
   monthly: string;
   annual: string;
   possible_saving_monthly: string;
   unpriced_plans: number;
+  /** Usage and API plans: what was recorded as billed this month. */
+  usage_this_month: string;
+  /** Monthly budget of usage plans with nothing recorded this month yet. Never added to usage. */
+  usage_budget_not_reported: string;
+  one_time_this_month: string;
+  one_time_this_year: string;
+  /** Contracted + usage recorded this month + one-time purchases dated this month. */
+  combined_this_month: string;
 }
 
 export interface AiSpendSummary {
@@ -736,6 +745,9 @@ export interface AiSpendSummary {
   seats_used: number;
   unused_seats: number;
   renewals_due_30_days: number;
+  usage_plans: number;
+  /** Trial, pending and suspended plans, left out of the totals until they are Active. */
+  not_counted_plans: number;
 }
 
 export interface AiToolRow {
@@ -750,6 +762,7 @@ export interface AiToolRow {
   unused_seats: number | null;
   monthly_cost: string;
   annual_cost: string;
+  usage_this_month: string;
   possible_saving_monthly: string;
   next_renewal_date: string | null;
   onboarded_on: string | null;
@@ -764,11 +777,14 @@ export interface AiDepartmentRow {
   seats_used: number;
   monthly_cost: string;
   annual_cost: string;
+  usage_this_month: string;
 }
 
 export interface AiTrendPoint {
   month: string;
   monthly_by_currency: Record<string, string>;
+  usage_by_currency: Record<string, string>;
+  one_time_by_currency: Record<string, string>;
 }
 
 export interface AiRenewalRow {
@@ -783,6 +799,73 @@ export interface AiRenewalRow {
   days_until_renewal: number | null;
   auto_renew: boolean;
   renewal_state: string;
+}
+
+export interface AiUsageRow {
+  subscription_id: number;
+  product_id: number;
+  product_name: string;
+  plan_name: string;
+  department: string;
+  currency: string;
+  status: string;
+  this_month: string | null;
+  last_month: string | null;
+  budget_monthly: string | null;
+  basis: 'ACTUAL' | 'BUDGET' | 'NONE';
+  over_budget: boolean;
+  last_recorded_month: string | null;
+}
+
+export interface AiOneTimeRow {
+  subscription_id: number;
+  product_id: number;
+  product_name: string;
+  plan_name: string;
+  vendor_name: string | null;
+  department: string;
+  currency: string;
+  amount: string | null;
+  charged_on: string;
+  status: string;
+}
+
+export interface AiNotCountedRow {
+  subscription_id: number;
+  product_id: number;
+  product_name: string;
+  plan_name: string;
+  department: string;
+  status: string;
+  currency: string;
+  monthly_cost: string | null;
+  trial_end_date: string | null;
+  renewal_date: string | null;
+  reason: string;
+}
+
+export interface AiAlert {
+  kind: 'RENEWAL' | 'NEW_TOOL' | 'UNUSED_SEATS' | 'BUDGET_EXCEEDED' | 'USAGE_MISSING' | string;
+  severity: 'critical' | 'warning' | 'info' | string;
+  product_id: number;
+  product_name: string;
+  subscription_id: number | null;
+  plan_name: string | null;
+  message: string;
+  currency: string | null;
+  amount: string | null;
+}
+
+/** What a usage-based software plan was billed in one month (YYYY-MM). */
+export interface SoftwareUsageEntry {
+  id: number;
+  subscription_id: number;
+  month: string;
+  amount: string;
+  currency: string;
+  note: string | null;
+  recorded_by: string | null;
+  updated_at: string | null;
 }
 
 export interface InspectionRule {
@@ -991,6 +1074,7 @@ export interface ApprovalRequestRow {
   ordered_by: string | null;
   can_quote: boolean;
   can_order: boolean;
+  can_complete: boolean;
   can_resend: boolean;
   can_reassign: boolean;
   quoted_amount: string | null;
@@ -1139,6 +1223,8 @@ export interface TasqberrySettings {
 export interface InvoiceIssue {
   level: 'error' | 'warning';
   field: string;
+  /** Every value the message is about; the review form marks each of them "Check". */
+  fields?: string[];
   line: number | null;
   message: string;
 }
@@ -1171,13 +1257,23 @@ export interface InvoiceImportRow {
   vendor_gstin: string | null;
   invoice_no: string | null;
   invoice_date: string | null;
+  due_date: string | null;
   po_number: string | null;
   subtotal: string | null;
+  cgst: string | null;
+  sgst: string | null;
+  igst: string | null;
   tax_total: string | null;
   grand_total: string | null;
   currency: string;
   extraction_method: string;
-  extracted: { header?: Record<string, unknown>; lines?: Record<string, unknown>[]; serials?: string[] } | null;
+  extracted: {
+    header?: Record<string, unknown>;
+    lines?: Record<string, unknown>[];
+    serials?: string[];
+    /** Scans only: how sure the OCR engine was, overall and for each value read. */
+    ocr?: { mean: number | null; scores?: Record<string, number> } | null;
+  } | null;
   confidence: Record<string, string> | null;
   issues: InvoiceIssue[];
   uploaded_by: string | null;

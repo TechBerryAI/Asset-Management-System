@@ -46,6 +46,10 @@ _SKIP_FIELDS = frozenset(
 
 Scope = tuple[str, int | None]
 
+# Scopes whose rows belong to an asset (its History tab). A scope of its own keeps an action in a
+# row of its own instead of merging it into the action that happened in the same transaction.
+ASSET_SCOPES = frozenset({"asset", "asset_override"})
+
 
 @dataclass(frozen=True)
 class TrackSpec:
@@ -345,7 +349,7 @@ def _build_rows(session: Session, state: _State, reason: str | None) -> list[Aud
             AuditLog(
                 entity_type=entity_type,
                 entity_id=entity_id,
-                asset_id=scope[1] if scope[0] == "asset" else None,
+                asset_id=scope[1] if scope[0] in ASSET_SCOPES else None,
                 action=action_name[:60],
                 summary=summary,
                 changes=g.changes or None,
