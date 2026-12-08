@@ -14,10 +14,13 @@ vi.mock('../api/client', () => ({
   triggerBlobDownload: vi.fn(),
 }));
 
+// Photo evidence is for the IT Admin department; the tests choose who is signed in.
+const auth = vi.hoisted(() => ({ isItAdmin: false }));
 vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({
     canRead: () => true,
     canWrite: () => true,
+    isItAdmin: auth.isItAdmin,
   }),
 }));
 
@@ -99,9 +102,36 @@ function healthyHealth(overrides: Partial<AssetHealth> = {}): AssetHealth {
   };
 }
 
+// The audit trail the page shows (the asset's own change records, newest first).
+const auditRecords = [
+  {
+    id: 2,
+    created_at: '2025-05-01T10:00:00Z',
+    entity_type: 'asset',
+    action: 'ASSIGNED',
+    summary: 'Assigned to Rahul Sharma',
+    changes: [],
+    actor_name: 'Admin User',
+    source: 'USER',
+    file_ids: [],
+  },
+  {
+    id: 1,
+    created_at: '2025-04-10T10:00:00Z',
+    entity_type: 'asset',
+    action: 'PURCHASED',
+    summary: 'Purchased from Tech Supplies',
+    changes: [],
+    actor_name: 'Admin User',
+    source: 'USER',
+    file_ids: [],
+  },
+];
+
 function mockPage(asset: AssetDetailType, health: AssetHealth | Error = healthyHealth()) {
   mockedApi.mockImplementation((path: string) => {
     if (path === '/api/assets/7') return Promise.resolve(asset);
+    if (path === '/api/assets/7/history') return Promise.resolve(auditRecords);
     if (path === '/api/assets/7/health') {
       if (health instanceof Error) return Promise.reject(health);
       return Promise.resolve(health);
@@ -136,14 +166,14 @@ describe('AssetDetail page', () => {
     expect(snapshot.compareDocumentPosition(health)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(await within(health).findByText('Healthy')).toBeInTheDocument();
     expect(snapshot).toBeInTheDocument();
-    expect(snapshot.compareDocumentPosition(screen.getByRole('heading', { name: 'Asset history' }))).toBe(
+    expect(snapshot.compareDocumentPosition(screen.getByRole('heading', { name: 'Audit trail' }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     expect(screen.getByRole('heading', { name: 'Dell Latitude 5440' })).toBeInTheDocument();
     expect(screen.getAllByText('Rahul Sharma').length).toBeGreaterThan(0);
     expect(screen.getByRole('heading', { name: 'Current assignment' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Rahul Sharma' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Asset history' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Audit trail' })).toBeInTheDocument();
     expect(screen.getByText('Purchased from Tech Supplies')).toBeInTheDocument();
     expect(screen.getByText('Assigned to Rahul Sharma')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Specifications' })).toBeInTheDocument();
@@ -154,7 +184,7 @@ describe('AssetDetail page', () => {
     expect(screen.getByRole('button', { name: 'Return' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reassign' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Repair' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Dump' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dispose asset' })).toBeInTheDocument();
   });
 
   it('shows Not recorded for a stock-count asset without a serial', async () => {
@@ -205,7 +235,7 @@ describe('AssetDetail page', () => {
     expect(within(health).getByText('Total Repair Cost').closest('div')).toHaveTextContent('₹0');
     expect(within(health).getByText('Total No. Of Repairs').closest('div')).toHaveTextContent('0');
     expect(screen.queryByRole('heading', { name: 'Current assignment' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Asset history' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Audit trail' })).toBeInTheDocument();
     expect(screen.getByText('Purchased from Tech Supplies')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Attachments' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Assign' })).toBeInTheDocument();
@@ -227,8 +257,8 @@ describe('AssetDetail page', () => {
     expect(await screen.findByText('Dumped')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Edit details' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Repair' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Dump' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Asset history' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Dispose asset' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Audit trail' })).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Asset snapshot' })).queryByText('Repair cost')).not.toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Asset snapshot' })).queryByText('Repairs')).not.toBeInTheDocument();
   });
@@ -238,6 +268,7 @@ describe('AssetDetail page', () => {
     let healthCalls = 0;
     mockedApi.mockImplementation((path: string) => {
       if (path === '/api/assets/7') return Promise.resolve(detail());
+      if (path === '/api/assets/7/history') return Promise.resolve(auditRecords);
       if (path === '/api/assets/7/health') {
         healthCalls += 1;
         if (healthCalls === 1) return Promise.reject(new Error('health down'));
@@ -259,7 +290,7 @@ describe('AssetDetail page', () => {
 
     expect(await screen.findByText('Unable to load health information.')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Asset snapshot' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Asset history' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Audit trail' })).toBeInTheDocument();
     expect(screen.getByText('Purchased from Tech Supplies')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Return' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Repair' })).toBeInTheDocument();
@@ -309,10 +340,11 @@ describe('AssetDetail page', () => {
     expect(screen.queryByRole('link', { name: 'Edit details' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Repair' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Assign' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Dump' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dispose asset' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Mark as found' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Condition' }), 'Fair');
+    await user.type(screen.getByRole('textbox', { name: 'Reason (required)' }), 'Found in the store room');
     await user.click(screen.getByRole('button', { name: 'Confirm found' }));
 
     const call = mockedApi.mock.calls.find(([path]) => path === '/api/found');
@@ -320,6 +352,7 @@ describe('AssetDetail page', () => {
     expect(JSON.parse(String((call?.[1] as RequestInit | undefined)?.body))).toMatchObject({
       asset_id: 7,
       condition: 'Fair',
+      reason: 'Found in the store room',
       remarks: null,
     });
   });
@@ -395,5 +428,277 @@ describe('AssetDetail return form', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Return' }));
     expect(screen.getByRole('combobox', { name: 'Condition' })).toHaveValue('Fair');
+  });
+});
+
+describe('AssetDetail approval requests', () => {
+  beforeEach(() => {
+    mockedApi.mockReset();
+  });
+
+  const pending = {
+    id: 31,
+    reference_no: 'AM-APR-00031',
+    request_type: 'DISPOSAL',
+    status: 'PENDING',
+    title: 'Dispose broken laptop',
+    details: 'Motherboard failed',
+    asset_id: 7,
+    asset_code: 'AST-CPU-00001',
+    item_description: null,
+    specifications: null,
+    quantity: null,
+    estimated_cost: null,
+    currency: 'INR',
+    vendor_ids: [],
+    rule_name: 'Disposal',
+    current_step: 1,
+    current_step_label: 'IT manager',
+    round: 1,
+    requested_by_user_id: 3,
+    requested_by_name: 'Asha Rao',
+    submitted_at: '2026-11-20T10:00:00Z',
+    decided_at: null,
+    completed_at: null,
+    completion_note: null,
+    created_at: '2026-11-20T10:00:00Z',
+    updated_at: '2026-11-20T10:00:00Z',
+    steps: [
+      {
+        id: 1, round: 1, step_no: 1, label: 'IT manager', status: 'PENDING', approver_names: ['Priya Menon'],
+        time_limit_days: 2, due_at: '2026-11-24T10:00:00Z', reminded_at: null,
+        acted_by_name: null, comment: null, acted_at: null,
+      },
+    ],
+    documents: [],
+    can_act: false,
+    can_edit: false,
+    stage: 'DRAFT',
+    stage_label: 'Draft',
+    quotations: [],
+    selected_quotation_id: null,
+    quotation_requested_at: null,
+    order_placed_at: null,
+    order_reference: null,
+    order_vendor_name: null,
+    order_note: null,
+    ordered_by: null,
+    can_quote: false,
+    can_order: false,
+    can_complete: false,
+    can_resend: false,
+    can_reassign: false,
+    quoted_amount: null,
+  };
+
+  function mockWithRequests(requests: unknown[]) {
+    mockedApi.mockImplementation((path: string) => {
+      if (path === '/api/assets/7') return Promise.resolve(detail({ status: 'AVAILABLE', current_assignment: null }));
+      if (path === '/api/assets/7/health') return Promise.resolve(healthyHealth());
+      if (path === '/api/approvals?asset_id=7') return Promise.resolve(requests);
+      if (path === '/api/tickets?asset_id=7') return Promise.resolve([]);
+      if (path === '/api/assets' || path === '/api/vendors' || path === '/api/employees') return Promise.resolve([]);
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+  }
+
+  it('shows where each request for this asset stands, on the asset page', async () => {
+    mockWithRequests([pending]);
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Requests and tickets' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'AM-APR-00031' })).toHaveAttribute('href', '/approvals/31');
+    expect(screen.getByText(/Waiting for IT manager: Priya Menon/)).toBeInTheDocument();
+  });
+
+  it('leaves the panel out when nothing was requested', async () => {
+    mockWithRequests([]);
+    renderPage();
+    await screen.findByRole('heading', { name: 'Audit trail' });
+    expect(screen.queryByRole('heading', { name: 'Requests and tickets' })).toBeNull();
+  });
+
+  it('offers no approval requests here: disposal and replacement are done directly', async () => {
+    mockWithRequests([]);
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Dispose asset' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request disposal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request replacement' })).not.toBeInTheDocument();
+  });
+});
+
+describe('AssetDetail source invoice', () => {
+  beforeEach(() => {
+    mockedApi.mockReset();
+  });
+
+  const fromInvoice = {
+    import_id: 12,
+    reference_no: 'AM-INV-00012',
+    invoice_no: 'QS/2026/0451',
+    invoice_date: '2026-11-20',
+    vendor_name: 'Quick Systems Pvt Ltd',
+  };
+
+  function mockAsset(asset: AssetDetailType) {
+    mockedApi.mockImplementation((path: string) => {
+      if (path === '/api/assets/7') return Promise.resolve(asset);
+      if (path === '/api/assets/7/health') return Promise.resolve(healthyHealth());
+      if (path === '/api/approvals?asset_id=7' || path === '/api/tickets?asset_id=7') return Promise.resolve([]);
+      if (path === '/api/assets' || path === '/api/vendors' || path === '/api/employees') return Promise.resolve([]);
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+  }
+
+  it('opens the original invoice PDF from the asset page', async () => {
+    const { fetchAuthorizedBlob } = await import('../api/client');
+    vi.mocked(fetchAuthorizedBlob).mockResolvedValue(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+    const createUrl = vi.fn(() => 'blob:invoice');
+    Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() });
+    mockAsset(detail({ source_invoice: fromInvoice }));
+    const user = userEvent.setup();
+    renderPage();
+    const section = (await screen.findByRole('heading', { name: 'Attachments' })).closest('section') as HTMLElement;
+    expect(within(section).getByText('Registered from invoice QS/2026/0451')).toBeInTheDocument();
+    await user.click(within(section).getByRole('button', { name: 'View invoice' }));
+    expect(fetchAuthorizedBlob).toHaveBeenCalledWith('/api/invoice-imports/12/file');
+    expect(createUrl).toHaveBeenCalled();
+  });
+
+  it('shows nothing extra for an asset added by hand', async () => {
+    mockAsset(detail({ source_invoice: null }));
+    renderPage();
+    const section = (await screen.findByRole('heading', { name: 'Attachments' })).closest('section') as HTMLElement;
+    expect(within(section).queryByText(/Registered from invoice/)).toBeNull();
+  });
+});
+
+describe('AssetDetail photo evidence on the return form', () => {
+  beforeEach(() => {
+    mockedApi.mockReset();
+    auth.isItAdmin = false;
+  });
+
+  const rule = { stage: 'RETURN', label: 'Return by employee', required: true, min_photos: 3, applies: true };
+
+  function mockReturn(returned: (body: unknown) => void = vi.fn()) {
+    const asset = detail();
+    mockedApi.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === '/api/assets/7') return Promise.resolve(asset);
+      if (path === '/api/assets/7/history') return Promise.resolve(auditRecords);
+      if (path === '/api/assets/7/health') return Promise.resolve(healthyHealth());
+      if (path === '/api/employees') return Promise.resolve([]);
+      if (path === '/api/assets/7/inspections') return Promise.resolve([]);
+      if (path.startsWith('/api/inspections/template')) {
+        return Promise.resolve({
+          asset_id: 7,
+          asset_code: 'AST-CPU-00001',
+          kind: 'computer',
+          rule,
+          checklist: [],
+          check_values: [],
+          overall_conditions: ['Good', 'Damaged', 'Beyond repair'],
+          photo_slots: ['Front', 'Back', 'Screen on'],
+          previous_inspection_id: null,
+        });
+      }
+      if (path === '/api/returns') {
+        returned(JSON.parse(String(init?.body)));
+        return Promise.resolve({ missing_accessories: [], unexpected_accessories: [] });
+      }
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+    return returned;
+  }
+
+  function renderWithNotice() {
+    return render(
+      <NoticeProvider>
+        <MemoryRouter initialEntries={['/assets/7']}>
+          <Routes>
+            <Route path="/assets/:id" element={<AssetDetail />} />
+          </Routes>
+        </MemoryRouter>
+      </NoticeProvider>,
+    );
+  }
+
+  function requested(prefix: string) {
+    return mockedApi.mock.calls.some(([path]) => String(path).startsWith(prefix));
+  }
+
+  it('is not shown to someone who is not an IT Admin, and nothing is asked of the server for it', async () => {
+    const user = userEvent.setup();
+    const returned = mockReturn();
+    renderWithNotice();
+
+    await user.click(await screen.findByRole('button', { name: 'Return' }));
+    expect(screen.getByRole('combobox', { name: 'Condition' })).toBeInTheDocument();
+    expect(screen.queryByText(/Photo proof/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /cannot provide the photos/i })).not.toBeInTheDocument();
+    expect(requested('/api/inspections')).toBe(false);
+    expect(requested('/api/assets/7/inspections')).toBe(false);
+    expect(screen.queryByRole('heading', { name: 'Condition checks' })).not.toBeInTheDocument();
+
+    // The server decides: the request carries no claim of its own.
+    await user.click(screen.getByRole('button', { name: 'Confirm return' }));
+    expect(returned).toHaveBeenCalledWith(expect.objectContaining({ inspection_id: null, photo_override_reason: null }));
+  });
+
+  it('shows an IT Admin the photo section, and refuses to save without the required photos', async () => {
+    auth.isItAdmin = true;
+    const user = userEvent.setup();
+    const returned = mockReturn();
+    renderWithNotice();
+
+    await user.click(await screen.findByRole('button', { name: 'Return' }));
+    expect(await screen.findByText(/Required: upload at least 3 photo/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm return' }));
+
+    const message = await screen.findByText(/Return by employee needs at least 3 photo\(s\); 0 added/);
+    expect(message.closest('.modal')).not.toBeNull();
+    expect(returned).not.toHaveBeenCalled();
+    expect(mockedApi.mock.calls.some(([path, init]) => path === '/api/inspections' && (init as RequestInit)?.method === 'POST')).toBe(false);
+  });
+
+  it('needs a reason to override, then records the override with the return and uploads no photo', async () => {
+    auth.isItAdmin = true;
+    const user = userEvent.setup();
+    const returned = mockReturn();
+    renderWithNotice();
+
+    await user.click(await screen.findByRole('button', { name: 'Return' }));
+    await user.click(await screen.findByRole('checkbox', { name: /cannot provide the photos/i }));
+    expect(screen.getByText(/recorded as an override, not as photos/i)).toBeInTheDocument();
+
+    // No reason: the return is not sent.
+    await user.click(screen.getByRole('button', { name: 'Confirm return' }));
+    expect((await screen.findAllByText('Enter the reason the photos cannot be provided.')).length).toBeGreaterThan(0);
+    expect(returned).not.toHaveBeenCalled();
+
+    await user.type(screen.getByRole('textbox', { name: /reason the photos cannot be provided/i }), '  Camera is broken  ');
+    await user.click(screen.getByRole('button', { name: 'Confirm return' }));
+
+    expect(returned).toHaveBeenCalledWith(
+      expect.objectContaining({ asset_id: 7, inspection_id: null, photo_override_reason: 'Camera is broken' }),
+    );
+    expect(await screen.findByText('AST-CPU-00001 returned. It is now available.')).toBeInTheDocument();
+    expect(mockedApi.mock.calls.some(([path]) => path === '/api/inspections')).toBe(false);
+  });
+
+  it('shows the server message when the server refuses the override', async () => {
+    auth.isItAdmin = true;
+    const user = userEvent.setup();
+    mockReturn(() => {
+      throw new Error('Photo evidence is handled by IT Admin users only.');
+    });
+    renderWithNotice();
+
+    await user.click(await screen.findByRole('button', { name: 'Return' }));
+    await user.click(await screen.findByRole('checkbox', { name: /cannot provide the photos/i }));
+    await user.type(screen.getByRole('textbox', { name: /reason the photos cannot be provided/i }), 'Camera is broken');
+    await user.click(screen.getByRole('button', { name: 'Confirm return' }));
+
+    const message = await screen.findByText('Photo evidence is handled by IT Admin users only.');
+    expect(message.closest('.modal')).not.toBeNull();
   });
 });

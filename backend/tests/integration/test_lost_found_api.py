@@ -23,7 +23,12 @@ def _lose(client: TestClient, headers: dict, asset_id: int, **overrides):
 
 
 def _find(client: TestClient, headers: dict, asset_id: int, **overrides):
-    body = {"asset_id": asset_id, "found_date": date.today().isoformat(), **overrides}
+    body = {
+        "asset_id": asset_id,
+        "found_date": date.today().isoformat(),
+        "reason": "Returned by the taxi company",
+        **overrides,
+    }
     return client.post("/api/found", headers=headers, json=body)
 
 

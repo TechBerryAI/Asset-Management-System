@@ -192,9 +192,17 @@ function sortAssetTypes(types: AssetType[]) {
   return [...normal, ...other];
 }
 
-function reportQuery(key: ReportKey, format?: string) {
+function reportQuery(
+  key: ReportKey,
+  format?: string,
+  filters?: { assetType?: string; status?: string; q?: string },
+) {
   const params = new URLSearchParams({ period: 'all' });
   if (format) params.set('format', format);
+  if (filters?.assetType) params.set('asset_type', filters.assetType);
+  if (filters?.status) params.set('status', filters.status);
+  const term = filters?.q?.trim();
+  if (term) params.set('q', term);
   return `/api/reports/${key}?${params}`;
 }
 
@@ -263,7 +271,13 @@ export default function Reports() {
     setDownloading(true);
     setError('');
     try {
-      const blob = await api<Blob>(reportQuery(active, format));
+      const blob = await api<Blob>(
+        reportQuery(active, format, {
+          assetType: typeLabel,
+          status: statusFilter,
+          q,
+        }),
+      );
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -324,6 +338,13 @@ export default function Reports() {
   const typeLabel = typeFilter
     ? (typeOptions.find((option) => option.value === typeFilter)?.label ?? '')
     : '';
+  const filterNote = [
+    typeLabel,
+    statusFilter ? statusFilter.replaceAll('_', ' ') : '',
+    q.trim() ? `matching “${q.trim()}”` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
   const statusColumn = useMemo(() => columns.find(isStatusColumn), [columns]);
   const statusOptions = useMemo(() => {
     if (!statusColumn) return [];
@@ -401,7 +422,7 @@ export default function Reports() {
               type="button"
               className="btn primary"
               onClick={() => setDownloadOpen(true)}
-              disabled={!rows.length || downloading || loading}
+              disabled={!visible.length || downloading || loading}
             >
               {downloading ? 'Downloading…' : 'Download'}
             </button>
@@ -512,7 +533,8 @@ export default function Reports() {
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3>Download report</h3>
             <p className="muted">
-              {current?.title}. Choose Excel or PDF.
+              {current?.title}
+              {filterNote ? ` — ${filterNote}` : ''}. Choose Excel or PDF.
             </p>
             <div className="form-actions">
               <button type="button" className="btn" onClick={() => setDownloadOpen(false)}>

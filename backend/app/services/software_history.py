@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.actor import current_actor_email
 from app.models.software import SoftwareHistory
+from app.services.audit_trail import log_event
 
 
 def append_software_history(
@@ -30,4 +31,14 @@ def append_software_history(
         metadata_json=metadata,
     )
     db.add(entry)
+    log_event(
+        db,
+        action,
+        entity_type="software",
+        entity_id=product_id,
+        scope=("software", product_id),
+        summary=description,
+        details=metadata,
+        performed_by=performed_by,
+    )
     return entry

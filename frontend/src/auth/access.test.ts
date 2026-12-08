@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canRead, canWrite, firstReadablePath, isAdmin } from './access';
+import { canManagePhotoRules, canRead, canWrite, firstReadablePath, isAdmin, isItAdmin, modulePath } from './access';
 import type { User } from '../types';
 
 function makeUser(overrides: Partial<User> = {}): User {
@@ -23,6 +23,60 @@ describe('isAdmin', () => {
   it('is false for a missing user', () => {
     expect(isAdmin(null)).toBe(false);
     expect(isAdmin(undefined)).toBe(false);
+  });
+});
+
+describe('isItAdmin', () => {
+  it('is true only for an active member of the IT Admin department', () => {
+    expect(isItAdmin(makeUser({ department: 'IT Admin' }))).toBe(true);
+    expect(isItAdmin(makeUser({ role: 'Admin', department: 'IT Admin' }))).toBe(true);
+  });
+
+  it('is not given by the Admin role or by another department', () => {
+    expect(isItAdmin(makeUser({ role: 'Admin' }))).toBe(false);
+    expect(isItAdmin(makeUser({ role: 'Admin', department: null }))).toBe(false);
+    for (const department of ['Operations', 'Accounts', 'HR'] as const) {
+      expect(isItAdmin(makeUser({ department }))).toBe(false);
+    }
+  });
+
+  it('is false for a switched-off account or a missing user', () => {
+    expect(isItAdmin(makeUser({ department: 'IT Admin', is_active: false }))).toBe(false);
+    expect(isItAdmin(null)).toBe(false);
+    expect(isItAdmin(undefined)).toBe(false);
+  });
+});
+
+describe('canManagePhotoRules', () => {
+  it('is true for the Admin role and for the IT Admin department', () => {
+    expect(canManagePhotoRules(makeUser({ role: 'Admin' }))).toBe(true);
+    expect(canManagePhotoRules(makeUser({ role: 'Admin', department: null }))).toBe(true);
+    expect(canManagePhotoRules(makeUser({ role: 'Admin', department: 'Operations' }))).toBe(true);
+    expect(canManagePhotoRules(makeUser({ department: 'IT Admin' }))).toBe(true);
+    expect(canManagePhotoRules(makeUser({ role: 'Admin', department: 'IT Admin' }))).toBe(true);
+  });
+
+  it('is false for every other account', () => {
+    expect(canManagePhotoRules(makeUser({ department: null }))).toBe(false);
+    for (const department of ['Operations', 'Accounts', 'HR'] as const) {
+      expect(canManagePhotoRules(makeUser({ department }))).toBe(false);
+    }
+  });
+
+  it('is false for a switched-off account or a missing user', () => {
+    expect(canManagePhotoRules(makeUser({ role: 'Admin', is_active: false }))).toBe(false);
+    expect(canManagePhotoRules(makeUser({ department: 'IT Admin', is_active: false }))).toBe(false);
+    expect(canManagePhotoRules(null)).toBe(false);
+    expect(canManagePhotoRules(undefined)).toBe(false);
+  });
+
+  it('gives the Admin role no photo-evidence privilege: that is still the IT Admin department only', () => {
+    const admin = makeUser({ role: 'Admin' });
+    expect(canManagePhotoRules(admin)).toBe(true);
+    expect(isItAdmin(admin)).toBe(false);
+    const operations = makeUser({ role: 'Admin', department: 'Operations' });
+    expect(canManagePhotoRules(operations)).toBe(true);
+    expect(isItAdmin(operations)).toBe(false);
   });
 });
 
@@ -81,5 +135,21 @@ describe('firstReadablePath', () => {
 
   it('sends an Admin to the dashboard', () => {
     expect(firstReadablePath(makeUser({ role: 'Admin' }))).toBe('/');
+  });
+
+  it('uses the real address of modules that live inside another area', () => {
+    expect(firstReadablePath(makeUser({ permissions: { ai_spend: 'read' } }))).toBe('/software/ai-spend');
+    expect(firstReadablePath(makeUser({ permissions: { invoices: 'write' } }))).toBe('/assets/invoices');
+    expect(firstReadablePath(makeUser({ permissions: { ai_spend: 'read', software: 'read' } }))).toBe('/software');
+  });
+});
+
+describe('modulePath', () => {
+  it('matches the routes the app registers', () => {
+    expect(modulePath('dashboard')).toBe('/');
+    expect(modulePath('assets')).toBe('/assets');
+    expect(modulePath('ai_spend')).toBe('/software/ai-spend');
+    expect(modulePath('invoices')).toBe('/assets/invoices');
+    expect(modulePath('audit')).toBe('/audit');
   });
 });

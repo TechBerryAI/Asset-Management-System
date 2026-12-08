@@ -1,0 +1,100 @@
+%PDF-1.3
+%“Œ‹ž ReportLab Generated PDF document http://www.reportlab.com
+1 0 obj
+<<
+/F1 2 0 R /F2 3 0 R
+>>
+endobj
+2 0 obj
+<<
+/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
+>>
+endobj
+3 0 obj
+<<
+/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
+>>
+endobj
+4 0 obj
+<<
+/Contents 8 0 R /MediaBox [ 0 0 595.2756 841.8898 ] /Parent 7 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+5 0 obj
+<<
+/PageMode /UseNone /Pages 7 0 R /Type /Catalog
+>>
+endobj
+6 0 obj
+<<
+/Author (Synthetic test corpus) /CreationDate (D:20000101000000+00'00') /Creator (ReportLab PDF Library - www.reportlab.com) /Keywords () /ModDate (D:20000101000000+00'00') /Producer (ReportLab PDF Library - www.reportlab.com) 
+  /Subject (unspecified) /Title (Synthetic test invoice) /Trapped /False
+>>
+endobj
+7 0 obj
+<<
+/Count 1 /Kids [ 4 0 R ] /Type /Pages
+>>
+endobj
+8 0 obj
+<<
+/Length 1098
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+0 g
+BT /F2 13 Tf 15.6 TL ET
+BT 1 0 0 1 40 790 Tm (Asset Review Committee - meeting note \(synthetic\)) Tj T* ET
+0 g
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 40 760 Tm (Attendees: facilities, finance and IT representatives \(made-up names only\).) Tj T* ET
+0 g
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 40 744 Tm (The committee talked about the laptop refresh plan for next year and the budget.) Tj T* ET
+0 g
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 40 728 Tm (No purchase was agreed in this meeting. Quotes will be collected before the next review.) Tj T* ET
+0 g
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 40 712 Tm (Action: IT to collect three quotes. Finance to confirm the budget code.) Tj T* ET
+0 g
+BT /F1 10 Tf 12 TL ET
+BT 1 0 0 1 40 696 Tm (Next meeting in four weeks. Notes prepared for the team.) Tj T* ET
+0 g
+BT /F1 7.5 Tf 9 TL ET
+BT 1 0 0 1 40 40 Tm (This is a computer generated invoice and does not require a signature.) Tj T* ET
+.45 g
+BT /F1 7 Tf 8.4 TL ET
+BT 1 0 0 1 40 29 Tm (SYNTHETIC TEST DOCUMENT - fictional parties and placeholder identifiers - not a real bill) Tj T* ET
+ 
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000073 00000 n 
+0000000114 00000 n 
+0000000221 00000 n 
+0000000333 00000 n 
+0000000536 00000 n 
+0000000604 00000 n 
+0000000926 00000 n 
+0000000985 00000 n 
+trailer
+<<
+/ID 
+[<f78628be614fefd9f6aac670be919dab><f78628be614fefd9f6aac670be919dab>]
+% ReportLab generated PDF document -- digest (http://www.reportlab.com)
+
+/Info 6 0 R
+/Root 5 0 R
+/Size 9
+>>
+startxref
+2134
+%%EOF

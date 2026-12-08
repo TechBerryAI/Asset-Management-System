@@ -6,7 +6,9 @@ import StatusBadge from '../components/StatusBadge';
 import TableRowLink from '../components/TableRowLink';
 import { assignedAssetTypeName, formatBrandModel, formatDisplayDate, formatDisplayDateTime } from '../format';
 import { useSilentRefresh } from '../refresh/useSilentRefresh';
-import type { VendorDetail as VendorDetailType, VendorPurchasedAsset } from '../types';
+import type { OutboxEmail, VendorDetail as VendorDetailType, VendorPurchasedAsset } from '../types';
+import { EmailHistory } from '../components/VendorEmail';
+import { useAuth } from '../auth/AuthContext';
 import ModuleLink from '../components/ModuleLink';
 
 function groupPurchasedAssets(assets: VendorPurchasedAsset[]) {
@@ -25,11 +27,22 @@ export default function VendorDetail() {
   const [vendor, setVendor] = useState<VendorDetailType | null>(null);
   const [error, setError] = useState('');
   const [showAllHistory, setShowAllHistory] = useState(false);
+  const { canWrite } = useAuth();
+  const [emails, setEmails] = useState<OutboxEmail[] | null>(null);
+
+  function loadEmails() {
+    api<OutboxEmail[]>(`/api/vendors/${id}/emails`)
+      .then(setEmails)
+      .catch(() => setEmails([]));
+  }
 
   useEffect(() => {
     api<VendorDetailType>(`/api/vendors/${id}`)
       .then(setVendor)
       .catch((e) => setError(e.message));
+    loadEmails();
+    // loadEmails reads only the id.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   useSilentRefresh(() => {
@@ -197,9 +210,23 @@ export default function VendorDetail() {
                 </button>
               ) : null}
             </>
-          )}
+                    )}
         </section>
       </div>
+      <section className="panel">
+        <div className="panel-toolbar">
+          <h2>Emails</h2>
+          <span className="muted">
+            Repairs: {vendor.repair_email || vendor.email || 'no address'} · Sales: {vendor.sales_email || vendor.email || 'no address'}
+            {vendor.cc_emails ? ` · CC ${vendor.cc_emails}` : ''}
+          </span>
+        </div>
+        {emails === null ? (
+          <p className="muted">Loading…</p>
+        ) : (
+          <EmailHistory emails={emails} canAct={canWrite('vendors') || canWrite('repairs')} onChanged={loadEmails} />
+        )}
+      </section>
     </div>
   );
 }

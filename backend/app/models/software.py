@@ -6,6 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -147,6 +148,11 @@ class SoftwareSubscription(Base):
     contract_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
     purchase_order_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Department whose budget pays for this plan (AI spend by department). Falls back to
+    # the product's department when empty.
+    cost_owner_department: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    # When the tool was taken into use, for "tools added this month".
+    onboarded_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -163,6 +169,12 @@ class SoftwareSubscription(Base):
     )
     renewal_terms = relationship(
         "SoftwareRenewalTerm", back_populates="subscription", cascade="all, delete-orphan"
+    )
+    usage_entries = relationship(
+        "SoftwareUsageEntry",
+        back_populates="subscription",
+        cascade="all, delete-orphan",
+        order_by="SoftwareUsageEntry.period.desc()",
     )
 
 
@@ -281,6 +293,38 @@ class SoftwareCostChange(Base):
 
     subscription = relationship("SoftwareSubscription", back_populates="cost_changes")
     renewal_term = relationship("SoftwareRenewalTerm", back_populates="cost_change")
+
+
+class SoftwareUsageEntry(Base):
+    """What a usage-based plan (API, pay as you go) was billed in one month."""
+
+    __tablename__ = "software_usage_entries"
+    __table_args__ = (
+        UniqueConstraint("subscription_id", "period", name="uq_software_usage_entries_subscription_period"),
+        CheckConstraint("amount >= 0", name="ck_software_usage_entries_amount"),
+        CheckConstraint("EXTRACT(DAY FROM period) = 1", name="ck_software_usage_entries_first_of_month"),
+        Index("ix_software_usage_entries_period", "period"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    subscription_id: Mapped[int] = mapped_column(
+        ForeignKey("software_subscriptions.id", ondelete="CASCADE"), nullable=False
+    )
+    # First day of the month the amount belongs to.
+    period: Mapped[date] = mapped_column(Date, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recorded_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    actor_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    subscription = relationship("SoftwareSubscription", back_populates="usage_entries")
 
 
 class SoftwareHistory(Base):

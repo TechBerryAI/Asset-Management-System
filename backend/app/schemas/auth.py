@@ -12,6 +12,8 @@ class UserOut(BaseModel):
     full_name: str
     role: str
     is_active: bool
+    department: str | None = None
+    designation: str | None = None
     permissions: dict[str, str] = {}
 
     model_config = {"from_attributes": True}

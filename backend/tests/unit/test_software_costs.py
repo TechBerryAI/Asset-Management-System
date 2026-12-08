@@ -336,6 +336,28 @@ def test_one_time_totals_are_summed_per_currency():
 
 
 @pytest.mark.unit
-def test_annualized_helper_handles_none():
-    assert annualized_recurring(None) is None
-    assert annualized_recurring(D("8.33")) == D("99.96")
+def test_annualized_helper_handles_missing_and_non_recurring_prices():
+    assert annualized_recurring(None, "ANNUAL") is None
+    assert annualized_recurring(D("100.00"), "CUSTOM", None) is None
+    assert annualized_recurring(D("100.00"), "ONE_TIME") is None
+    assert annualized_recurring(D("100.00"), "MONTHLY", license_model="PERPETUAL") is None
+    assert annualized_recurring(D("100.00"), "MONTHLY") == D("1200.00")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("cycle", "months", "cost", "monthly", "annual"),
+    [
+        # The monthly figure rounds to 3,333.33, but the year is still the full 40,000.
+        ("ANNUAL", None, "40000.00", "3333.33", "40000.00"),
+        ("QUARTERLY", None, "10000.00", "3333.33", "40000.00"),
+        ("CUSTOM", 18, "60000.00", "3333.33", "40000.00"),
+        ("HALF_YEARLY", None, "1000.00", "166.67", "2000.00"),
+        # A monthly bill of 3,333.33 really is 39,999.96 a year.
+        ("MONTHLY", None, "3333.33", "3333.33", "39999.96"),
+    ],
+)
+def test_annualized_comes_from_the_period_cost_not_the_rounded_month(cycle, months, cost, monthly, annual):
+    result = _derive(billing_cycle=cycle, custom_cycle_months=months, period_cost=D(cost))
+    assert result["monthly_recurring"] == D(monthly)
+    assert result["annualized_recurring"] == D(annual)

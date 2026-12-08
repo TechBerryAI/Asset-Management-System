@@ -33,6 +33,7 @@ from app.models.software import (
     SoftwareProduct,
     SoftwareRenewalTerm,
     SoftwareSubscription,
+    SoftwareUsageEntry,
 )
 from app.models.vendor import Vendor
 from app.schemas.software import (
@@ -113,6 +114,8 @@ SUBSCRIPTION_FIELDS = (
     "contract_reference",
     "purchase_order_reference",
     "notes",
+    "cost_owner_department",
+    "onboarded_on",
     "created_at",
     "updated_at",
 )
@@ -872,6 +875,24 @@ def create_subscription(
     return sub
 
 
+def _refuse_currency_change_with_usage(db: Session, sub: SoftwareSubscription, new_currency: str | None) -> None:
+    """Monthly usage is kept in the currency it was billed in and is never converted.
+
+    So a plan keeps its currency for as long as it has usage entries; changing it would show the old
+    amounts under the new currency.
+    """
+    if not new_currency or new_currency == sub.currency:
+        return
+    recorded = (
+        db.query(func.count(SoftwareUsageEntry.id)).filter(SoftwareUsageEntry.subscription_id == sub.id).scalar() or 0
+    )
+    if recorded:
+        raise _bad(
+            f"Currency cannot be changed while monthly usage is recorded on this plan in {sub.currency} "
+            f"({recorded} month{'' if recorded == 1 else 's'}). Remove those entries, or add a new plan in {new_currency}."
+        )
+
+
 def update_subscription(
     db: Session,
     subscription_id: int,
@@ -893,6 +914,7 @@ def update_subscription(
             }
         )
         commercial = _normalize(_merge_commercial(sub, data))
+        _refuse_currency_change_with_usage(db, sub, commercial["currency"])
         seats = commercial["seat_count"]
         if seats is not None and seats < open_allocation_quantity(db, sub.id):
             raise _bad(

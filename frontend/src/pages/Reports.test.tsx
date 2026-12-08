@@ -94,6 +94,7 @@ function mockApi() {
 
 describe('Reports type filter', () => {
   beforeEach(() => {
+    vi.unstubAllGlobals();
     mockedApi.mockReset();
     mockApi();
   });
@@ -225,5 +226,54 @@ describe('Reports type filter', () => {
     expect(screen.queryByRole('columnheader', { name: 'RAM' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'purchase date' })).not.toBeInTheDocument();
     expect(screen.getByText('No rows found.')).toBeInTheDocument();
+  });
+
+  it('downloads excel and pdf for the type, status, and search on screen', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL: vi.fn(() => 'blob:report'),
+      revokeObjectURL: vi.fn(),
+    });
+    mockedApi.mockImplementation((path: string) => {
+      if (path === '/api/assets/types') return Promise.resolve(types);
+      if (path.includes('format=')) return Promise.resolve(new Blob(['report']));
+      if (path.startsWith('/api/reports/complete-assets')) return Promise.resolve(rows);
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+
+    render(<Reports />);
+    expect(await screen.findByText('AST-LAP-00001')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Type' }));
+    await user.click(within(screen.getByRole('listbox', { name: 'Type' })).getByRole('option', { name: 'Laptop' }));
+    await user.click(screen.getByRole('button', { name: 'Status' }));
+    await user.click(within(screen.getByRole('listbox', { name: 'Status' })).getByRole('option', { name: 'AVAILABLE' }));
+    await user.type(screen.getByRole('textbox', { name: 'Search this report' }), 'Dell');
+
+    await user.click(screen.getByRole('button', { name: 'Download' }));
+    expect(screen.getByRole('heading', { name: 'Download report' })).toBeInTheDocument();
+    expect(screen.getByText(/Laptop, AVAILABLE, matching “Dell”/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Excel' }));
+
+    await waitFor(() => {
+      const calls = mockedApi.mock.calls.map((call) => String(call[0]));
+      expect(
+        calls.some(
+          (path) =>
+            path.includes('format=xlsx') &&
+            path.includes('asset_type=Laptop') &&
+            path.includes('status=AVAILABLE') &&
+            path.includes('q=Dell'),
+        ),
+      ).toBe(true);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Download' }));
+    await user.click(screen.getByRole('button', { name: 'PDF' }));
+    await waitFor(() => {
+      const calls = mockedApi.mock.calls.map((call) => String(call[0]));
+      expect(calls.some((path) => path.includes('format=pdf') && path.includes('asset_type=Laptop'))).toBe(true);
+    });
   });
 });

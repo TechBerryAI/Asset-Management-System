@@ -1,0 +1,392 @@
+{
+  "note": "SYNTHETIC TEST DOCUMENT - fictional parties and placeholder identifiers - not a real bill",
+  "invoices": {
+    "inv_a_text_standard.pdf": {
+      "kind": "text, standard layout, CGST + SGST, several items",
+      "vendor_name": "Kestrelon Demo Traders Pvt Ltd",
+      "vendor_gstin": "27TESTK1001A1Z1",
+      "customer_name": "Orchid Test Industries Pvt Ltd",
+      "customer_gstin": "27TESTC9001F1Z6",
+      "invoice_no": "INV-2026-0042",
+      "invoice_date": "2026-11-12",
+      "due_date": "2026-11-27",
+      "po_number": "PO-2026-1187",
+      "currency": "INR",
+      "taxable": "100000.00",
+      "discount": null,
+      "cgst": "9000.00",
+      "sgst": "9000.00",
+      "igst": null,
+      "tax_total": "18000.00",
+      "grand_total": "118000.00",
+      "units": 8,
+      "serials": [
+        "ZK4A1001",
+        "ZK4A1002",
+        "CNKA2001",
+        "CNKA2002"
+      ],
+      "lines": [
+        {
+          "description_starts": "Dell Latitude 5450 Laptop",
+          "quantity": 2,
+          "unit_price": "40000.00",
+          "amount": "80000.00",
+          "discount_pct": null,
+          "hsn": "84713010"
+        },
+        {
+          "description_starts": "Dell P2422H 24 inch Monitor",
+          "quantity": 2,
+          "unit_price": "9000.00",
+          "amount": "18000.00",
+          "discount_pct": null,
+          "hsn": "85285200"
+        },
+        {
+          "description_starts": "Logitech M221 Wireless Mouse",
+          "quantity": 4,
+          "unit_price": "500.00",
+          "amount": "2000.00",
+          "discount_pct": null,
+          "hsn": "84716060"
+        }
+      ]
+    },
+    "inv_b_text_sidepanel.pdf": {
+      "kind": "text, side panel layout drawn out of reading order, discount, CGST + SGST",
+      "vendor_name": "Valdora Test Systems LLP",
+      "vendor_gstin": "29TESTV2002B1Z2",
+      "customer_name": "Jacaranda Demo Labs Pvt Ltd",
+      "customer_gstin": "29TESTC9003H1Z8",
+      "invoice_no": "VTS-26-00317",
+      "invoice_date": "2026-11-05",
+      "due_date": "2026-11-20",
+      "po_number": "4500012345",
+      "currency": "INR",
+      "taxable": "160650.00",
+      "discount": "8250.00",
+      "cgst": "14458.50",
+      "sgst": "14458.50",
+      "igst": null,
+      "tax_total": "28917.00",
+      "grand_total": "189567.00",
+      "units": 9,
+      "serials": [
+        "PF3A0001",
+        "PF3A0002",
+        "PF3A0003"
+      ],
+      "lines": [
+        {
+          "description_starts": "Lenovo ThinkPad E14 Gen 5 Laptop",
+          "quantity": 3,
+          "unit_price": "55000.00",
+          "amount": "156750.00",
+          "discount_pct": "5",
+          "hsn": null
+        },
+        {
+          "description_starts": "Logitech K120 Wired Keyboard",
+          "quantity": 6,
+          "unit_price": "650.00",
+          "amount": "3900.00",
+          "discount_pct": null,
+          "hsn": null
+        }
+      ]
+    },
+    "inv_c_gst_cgst_sgst.pdf": {
+      "kind": "text, GST table with per-line CGST and SGST, HSN/SAC, a service line",
+      "vendor_name": "Pelmoor Mock Infotech Pvt Ltd",
+      "vendor_gstin": "27TESTP3003C1Z3",
+      "customer_name": "Orchid Test Industries Pvt Ltd",
+      "customer_gstin": "27TESTC9001F1Z6",
+      "invoice_no": "PMI/26-27/0188",
+      "invoice_date": "2026-11-14",
+      "due_date": "2026-12-14",
+      "po_number": "ORC/PO/2026/771",
+      "currency": "INR",
+      "taxable": "78800.00",
+      "discount": null,
+      "cgst": "7092.00",
+      "sgst": "7092.00",
+      "igst": null,
+      "tax_total": "14184.00",
+      "grand_total": "92984.00",
+      "units": 3,
+      "serials": [
+        "5CGTEST001",
+        "CNC5TEST01",
+        "CNC5TEST02"
+      ],
+      "lines": [
+        {
+          "description_starts": "HP ProBook 450 G10 Laptop",
+          "quantity": 1,
+          "unit_price": "58900.00",
+          "amount": "58900.00",
+          "discount_pct": null,
+          "hsn": "847130"
+        },
+        {
+          "description_starts": "HP P24h G5 24 inch Monitor",
+          "quantity": 2,
+          "unit_price": "8950.00",
+          "amount": "17900.00",
+          "discount_pct": null,
+          "hsn": "852852"
+        }
+      ]
+    },
+    "inv_d_gst_igst.pdf": {
+      "kind": "text, inter-state invoice with IGST only, rupee sign, round off",
+      "vendor_name": "Ombrix Sample Electronics Pvt Ltd",
+      "vendor_gstin": "36TESTO4004D1Z4",
+      "customer_name": "Orchid Test Industries Pvt Ltd",
+      "customer_gstin": "27TESTC9001F1Z6",
+      "invoice_no": "OSE/26-27/1203",
+      "invoice_date": "2026-11-18",
+      "due_date": "2026-12-03",
+      "po_number": "PO/26-27/0098",
+      "currency": "INR",
+      "taxable": "20449.75",
+      "discount": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": "3680.96",
+      "tax_total": "3680.96",
+      "grand_total": "24131.00",
+      "units": 5,
+      "serials": [
+        "TPL24D7001",
+        "TPL24D7002",
+        "NGR308A01",
+        "NGR308A02",
+        "NGR308A03"
+      ],
+      "lines": [
+        {
+          "description_starts": "TP-Link TL-SG1024D 24-Port Gigabit Switch",
+          "quantity": 2,
+          "unit_price": "7449.50",
+          "amount": "14899.00",
+          "discount_pct": null,
+          "hsn": "85176290"
+        },
+        {
+          "description_starts": "Netgear GS308 8-Port Gigabit Switch",
+          "quantity": 3,
+          "unit_price": "1850.25",
+          "amount": "5550.75",
+          "discount_pct": null,
+          "hsn": "85176290"
+        }
+      ]
+    },
+    "inv_e_scan_clean.pdf": {
+      "kind": "scanned image only (clean scan), CGST + SGST, needs OCR",
+      "vendor_name": "Brindle Demo Computers",
+      "vendor_gstin": "33TESTB5005E1Z5",
+      "customer_name": "Lotus Sample Services Pvt Ltd",
+      "customer_gstin": "33TESTC9002G1Z7",
+      "invoice_no": "BDC-2611-0555",
+      "invoice_date": "2026-11-21",
+      "due_date": "2026-12-05",
+      "po_number": "LSS-PO-7712",
+      "currency": "INR",
+      "taxable": "34400.00",
+      "discount": null,
+      "cgst": "3096.00",
+      "sgst": "3096.00",
+      "igst": null,
+      "tax_total": "6192.00",
+      "grand_total": "40592.00",
+      "units": 3,
+      "serials": [
+        "PFE5SCAN01"
+      ],
+      "lines": [
+        {
+          "description_starts": "Lenovo IdeaPad Slim 3 Laptop",
+          "quantity": 1,
+          "unit_price": "33500.00",
+          "amount": "33500.00",
+          "discount_pct": null,
+          "hsn": "84713010"
+        },
+        {
+          "description_starts": "Zebronics Wired Keyboard",
+          "quantity": 2,
+          "unit_price": "450.00",
+          "amount": "900.00",
+          "discount_pct": null,
+          "hsn": "84716090"
+        }
+      ]
+    },
+    "inv_f_scan_degraded.pdf": {
+      "kind": "scanned image only, low resolution, blurred, skewed, JPEG damage, IGST",
+      "vendor_name": "Ombrix Sample Electronics Pvt Ltd",
+      "vendor_gstin": "36TESTO4004D1Z4",
+      "customer_name": "Orchid Test Industries Pvt Ltd",
+      "customer_gstin": "27TESTC9001F1Z6",
+      "invoice_no": "OSE/26-27/1244",
+      "invoice_date": "2026-11-09",
+      "due_date": "2026-11-24",
+      "po_number": "PO-77/2026",
+      "currency": "INR",
+      "taxable": "66750.00",
+      "discount": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": "12015.00",
+      "tax_total": "12015.00",
+      "grand_total": "78765.00",
+      "units": 2,
+      "serials": [
+        "NXTESTF001",
+        "SMTESTF002"
+      ],
+      "lines": [
+        {
+          "description_starts": "Acer Aspire 5 Laptop",
+          "quantity": 1,
+          "unit_price": "52000.00",
+          "amount": "52000.00",
+          "discount_pct": null,
+          "hsn": "84713010"
+        },
+        {
+          "description_starts": "Samsung LS27 27 inch Monitor",
+          "quantity": 1,
+          "unit_price": "14750.00",
+          "amount": "14750.00",
+          "discount_pct": null,
+          "hsn": "852852"
+        }
+      ]
+    },
+    "inv_g_total_mismatch.pdf": {
+      "kind": "text, deliberately inconsistent: the grand total and one tax amount are wrong",
+      "vendor_name": "Kestrelon Demo Traders Pvt Ltd",
+      "vendor_gstin": "27TESTK1001A1Z1",
+      "customer_name": "Orchid Test Industries Pvt Ltd",
+      "customer_gstin": "27TESTC9001F1Z6",
+      "invoice_no": "INV-2026-0107",
+      "invoice_date": "2026-11-16",
+      "due_date": "2026-12-01",
+      "po_number": "PO-2026-1203",
+      "currency": "INR",
+      "taxable": "50000.00",
+      "discount": null,
+      "cgst": "4800.00",
+      "sgst": "4500.00",
+      "igst": null,
+      "tax_total": "9000.00",
+      "grand_total": "59500.00",
+      "units": 5,
+      "serials": [
+        "CNKB3001",
+        "CNKB3002",
+        "CNKB3003",
+        "CNKB3004",
+        "CNKB3005"
+      ],
+      "lines": [
+        {
+          "description_starts": "Dell P2422H 24 inch Monitor",
+          "quantity": 5,
+          "unit_price": "10000.00",
+          "amount": "50000.00",
+          "discount_pct": null,
+          "hsn": "85285200"
+        }
+      ]
+    },
+    "inv_h_no_invoice_number.pdf": {
+      "kind": "text, the invoice number is missing from the page",
+      "vendor_name": "Kestrelon Demo Traders Pvt Ltd",
+      "vendor_gstin": "27TESTK1001A1Z1",
+      "customer_name": "Orchid Test Industries Pvt Ltd",
+      "customer_gstin": "27TESTC9001F1Z6",
+      "invoice_no": null,
+      "invoice_date": "2026-11-17",
+      "due_date": "2026-12-02",
+      "po_number": "PO-2026-1210",
+      "currency": "INR",
+      "taxable": "6000.00",
+      "discount": null,
+      "cgst": "540.00",
+      "sgst": "540.00",
+      "igst": null,
+      "tax_total": "1080.00",
+      "grand_total": "7080.00",
+      "units": 10,
+      "serials": [],
+      "lines": [
+        {
+          "description_starts": "Logitech M221 Wireless Mouse",
+          "quantity": 10,
+          "unit_price": "600.00",
+          "amount": "6000.00",
+          "discount_pct": null,
+          "hsn": "84716060"
+        }
+      ]
+    },
+    "inv_j_usd_no_tax.pdf": {
+      "kind": "text, US dollars, no GST",
+      "vendor_name": "Quillon Demo Cloud Inc",
+      "vendor_gstin": null,
+      "customer_name": "Amberfield Sample Corp",
+      "customer_gstin": null,
+      "invoice_no": "Q-8841",
+      "invoice_date": "2026-11-18",
+      "due_date": "2026-12-18",
+      "po_number": "US-PO-5521",
+      "currency": "USD",
+      "taxable": "2050.00",
+      "discount": null,
+      "cgst": null,
+      "sgst": null,
+      "igst": null,
+      "tax_total": null,
+      "grand_total": "2050.00",
+      "units": 10,
+      "serials": [
+        "LGTESTJ001",
+        "LGTESTJ002",
+        "LGTESTJ003",
+        "LGTESTJ004",
+        "LGTESTJ005",
+        "JBTESTJ001",
+        "JBTESTJ002",
+        "JBTESTJ003",
+        "JBTESTJ004",
+        "JBTESTJ005"
+      ],
+      "lines": [
+        {
+          "description_starts": "Logitech Brio 4K Webcam",
+          "quantity": 5,
+          "unit_price": "180.00",
+          "amount": "900.00",
+          "discount_pct": null,
+          "hsn": null
+        },
+        {
+          "description_starts": "Jabra Evolve2 65 Headset",
+          "quantity": 5,
+          "unit_price": "230.00",
+          "amount": "1150.00",
+          "discount_pct": null,
+          "hsn": null
+        }
+      ]
+    },
+    "inv_i_not_an_invoice.pdf": {
+      "kind": "text, not an invoice (a meeting note)"
+    }
+  }
+}

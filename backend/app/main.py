@@ -12,13 +12,32 @@ from app.core.database import SessionLocal, engine
 from app.core.database_revision import ProductionRevisionError
 from app.core.database_safety import allows_automatic_maintenance
 from app.core.db_startup import wait_for_production_revision
-from app.routers import assets, auth, dashboard, employees, lifecycle, reports, software, users, vendors
+from app.routers import (
+    ai_spend,
+    approvals,
+    assets,
+    audit,
+    auth,
+    dashboard,
+    email,
+    employees,
+    inspections,
+    invoices,
+    lifecycle,
+    reports,
+    software,
+    tickets,
+    users,
+    vendors,
+)
 from app.schema_upgrade import apply_pending_schema
 from app.seed import run_seed
 from app.services.asset_health import sync_asset_health
+from app.services.email_jobs import run_email_jobs
 from app.services.health_scheduler import run_daily_health_sync
 from app.services.locations import sync_open_assignment_locations
 from app.core.actor import ActorMiddleware
+from app.services import audit_trail  # noqa: F401  (installs the audit trail session hooks)
 from app.web import SecurityHeadersMiddleware, mount_frontend
 
 settings = get_settings()
@@ -82,12 +101,16 @@ async def lifespan(_: FastAPI):
             db.close()
     # Health changes caused only by time passing are recorded once a day.
     health_task = asyncio.create_task(run_daily_health_sync(SessionLocal))
+    # Queued emails, retries, vendor reminders and escalations (plan item 3).
+    email_task = asyncio.create_task(run_email_jobs(SessionLocal))
     try:
         yield
     finally:
-        health_task.cancel()
-        with suppress(asyncio.CancelledError):
-            await health_task
+        for task in (health_task, email_task):
+            task.cancel()
+        for task in (health_task, email_task):
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 _production = settings.app_env.strip().lower() == "production"
@@ -125,6 +148,13 @@ app.include_router(lifecycle.router)
 app.include_router(dashboard.router)
 app.include_router(reports.router)
 app.include_router(software.router)
+app.include_router(audit.router)
+app.include_router(ai_spend.router)
+app.include_router(inspections.router)
+app.include_router(email.router)
+app.include_router(approvals.router)
+app.include_router(tickets.router)
+app.include_router(invoices.router)
 
 
 @app.get("/api/health")

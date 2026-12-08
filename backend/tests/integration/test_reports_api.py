@@ -231,6 +231,46 @@ def test_report_location_follows_later_updates(
 
 
 @pytest.mark.integration
+def test_download_uses_the_type_status_and_search_filters(
+    client: TestClient,
+    auth_headers: dict,
+    available_asset: Asset,
+    under_repair_asset: Asset,
+    monitor_asset: Asset,
+):
+    filtered = client.get(
+        "/api/reports/complete-assets?period=all&asset_type=CPU&status=AVAILABLE&q=Latitude",
+        headers=auth_headers,
+    )
+    assert filtered.status_code == 200, filtered.text
+    assert [row["asset_code"] for row in filtered.json()] == [available_asset.asset_code]
+
+    download = client.get(
+        "/api/reports/complete-assets?period=all&format=xlsx&asset_type=CPU&status=AVAILABLE",
+        headers=auth_headers,
+    )
+    assert download.status_code == 200, download.text
+    sheet = load_workbook(BytesIO(download.content)).active
+    codes = [row[0] for row in sheet.iter_rows(min_row=2, values_only=True)]
+    assert codes == [available_asset.asset_code]
+    assert under_repair_asset.asset_code not in codes
+    assert monitor_asset.asset_code not in codes
+
+    pdf = client.get(
+        "/api/reports/complete-assets?period=all&format=pdf&asset_type=Monitor&status=AVAILABLE",
+        headers=auth_headers,
+    )
+    assert pdf.status_code == 200, pdf.text
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content.startswith(b"%PDF")
+
+    untouched = client.get("/api/reports/complete-assets?period=all", headers=auth_headers)
+    assert {available_asset.asset_code, under_repair_asset.asset_code, monitor_asset.asset_code} <= {
+        row["asset_code"] for row in untouched.json()
+    }
+
+
+@pytest.mark.integration
 def test_invalid_period_is_rejected(client: TestClient, auth_headers: dict):
     response = client.get("/api/reports/repairs?period=yesterday", headers=auth_headers)
     assert response.status_code == 400

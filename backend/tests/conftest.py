@@ -49,11 +49,28 @@ engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 TABLES_IN_TRUNCATE_ORDER = (
+    "audit_log",
+    "invoice_import_items",
+    "invoice_imports",
+    "integration_events",
+    "asset_ticket_comments",
+    "asset_tickets",
+    "approval_quotations",
+    "company_holidays",
+    "approval_steps",
+    "approval_requests",
+    "approval_rules",
+    "email_outbox",
+    "email_templates",
+    "app_settings",
+    "files",
+    "asset_inspections",
     "software_attachments",
     "software_history",
     "software_cost_changes",
     "software_renewal_terms",
     "software_allocations",
+    "software_usage_entries",
     "software_subscriptions",
     "software_products",
     "audit_events",
@@ -112,6 +129,41 @@ def _reset_attempt_limits() -> Generator[None, None, None]:
     for limiter in (*ALL_LIMITERS, RESEND_PER_EMAIL):
         limiter.clear()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _photo_rules(request, monkeypatch) -> None:
+    """Older lifecycle tests are about other rules, so photos are optional for them.
+
+    Tests marked photo_rules run with the real defaults (photos required for returns
+    and repair dispatch), which is what production uses.
+    """
+    if request.node.get_closest_marker("photo_rules"):
+        return
+    import copy
+
+    from app.services import inspections
+
+    relaxed = copy.deepcopy(inspections.DEFAULT_RULES)
+    for stage in relaxed["stages"].values():
+        stage["required"] = False
+    monkeypatch.setattr(inspections, "DEFAULT_RULES", relaxed)
+
+
+@pytest.fixture(autouse=True)
+def _disposal_approval(request, monkeypatch) -> None:
+    """Older dump tests predate the approval workflow; tests marked approval_rules
+    run with the production rule (no dump without an approved disposal request)."""
+    from app.services import approvals
+
+    settings = dict(approvals.DEFAULT_SETTINGS)
+    # Older approval tests send a purchase straight for approval; tests marked quotation_flow
+    # run with the production rule (vendor quotations first).
+    if not request.node.get_closest_marker("quotation_flow"):
+        settings["require_quotation"] = False
+    if not request.node.get_closest_marker("approval_rules"):
+        settings["require_disposal_approval"] = False
+    monkeypatch.setattr(approvals, "DEFAULT_SETTINGS", settings)
 
 
 @pytest.fixture(autouse=True)
