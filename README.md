@@ -91,7 +91,7 @@ Accounts and access (Settings → Users, Admins only):
 - There can be several Admins. An Admin has read and write access to every module and manages accounts.
 - A User sees only the modules given to them: **Read** lets them view a module, **Write** also lets them change it, **None** hides it. The API enforces the same rules as the screens.
 - Someone with Write on Assignments, Returns or Repairs can load the asset, employee and vendor lists those forms need, without access to those modules' own pages.
-- An Admin cannot change their own role or status or delete their own account; another Admin does that. The last active Admin can never be removed.
+- An Admin cannot change their own role, status or department, or delete their own account; another Admin does that. The last active Admin can never be removed.
 - When an Admin is changed to a User, they get only the access chosen in the form (none by default).
 
 Employees and login accounts are permanently separate:

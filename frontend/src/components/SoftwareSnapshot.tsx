@@ -44,7 +44,7 @@ export default function SoftwareSnapshot({ product }: { product: SoftwareProduct
         </SnapshotFact>
         <SnapshotFact label="Category">{product.category?.trim() || 'Not specified'}</SnapshotFact>
         <SnapshotFact label="Software type">{product.software_type?.trim() || 'Not specified'}</SnapshotFact>
-        <SnapshotFact label="Owner">{product.owner_name?.trim() || 'Not specified'}</SnapshotFact>
+        {product.owner_name?.trim() ? <SnapshotFact label="Owner">{product.owner_name.trim()}</SnapshotFact> : null}
         <SnapshotFact label="Department">{product.department?.trim() || 'Not specified'}</SnapshotFact>
         <SnapshotFact label="Subscriptions">{product.subscriptions.length}</SnapshotFact>
         <SnapshotFact label="Allocated quantity">{allocated}</SnapshotFact>

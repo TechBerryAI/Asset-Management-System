@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, downloadFile, fetchAuthorizedBlob, triggerBlobDownload } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import AttachmentDropzone, {
@@ -14,6 +14,7 @@ import PageHeader from '../components/PageHeader';
 import SearchableSelect from '../components/SearchableSelect';
 import SoftwareHealth from '../components/SoftwareHealth';
 import SoftwareSnapshot from '../components/SoftwareSnapshot';
+import SoftwareUsagePanel from '../components/SoftwareUsagePanel';
 import StatusBadge from '../components/StatusBadge';
 import { formatDisplayDate, formatDisplayDateTime, formatMoney, friendlyStatus, todayIsoDate } from '../format';
 import { useNotice } from '../notice/NoticeContext';
@@ -25,10 +26,11 @@ import {
   attachmentProblem,
   billingCycleLabel,
   isRenewable,
-  licenseModelLabel,
+  periodCostLabel,
   renewalStateLabel,
   seatsLabel,
 } from '../software';
+import { isUsagePlan } from '../softwareUsage';
 import type {
   Employee,
   SoftwareAllocation,
@@ -156,6 +158,9 @@ function pickFirstOpen(sub: SoftwareSubscriptionDetail | undefined) {
 export default function SoftwareDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // A link such as /software/3?subscription=7 opens that plan first.
+  const wantedPlan = Number(searchParams.get('subscription')) || null;
   const { canRead, canWrite } = useAuth();
   const { notify } = useNotice();
   const [product, setProduct] = useState<SoftwareProductDetail | null>(null);
@@ -186,7 +191,11 @@ export default function SoftwareDetail() {
     setSelectedId((current) =>
       current != null && data.subscriptions.some((s) => s.id === current)
         ? current
-        : (data.subscriptions.find((s) => s.status !== 'ARCHIVED') ?? data.subscriptions[0])?.id ?? null,
+        : (
+            data.subscriptions.find((s) => s.id === wantedPlan) ??
+            data.subscriptions.find((s) => s.status !== 'ARCHIVED') ??
+            data.subscriptions[0]
+          )?.id ?? null,
     );
   }
 
@@ -539,15 +548,14 @@ export default function SoftwareDetail() {
         <dl className="info-tiles">
           <Fact label="Category">{product.category || '—'}</Fact>
           <Fact label="Software type">{product.software_type || '—'}</Fact>
-          <Fact label="Owner">
-            {product.owner_employee_id && product.owner_name ? (
+          {/* Owner is no longer set from the form; it shows only for software saved with one earlier. */}
+          {product.owner_employee_id && product.owner_name ? (
+            <Fact label="Owner">
               <ModuleLink module="employees" to={`/employees/${product.owner_employee_id}`}>
                 {product.owner_name}
               </ModuleLink>
-            ) : (
-              '—'
-            )}
-          </Fact>
+            </Fact>
+          ) : null}
           <Fact label="Department">{product.department || '—'}</Fact>
           <Fact label="Website">
             {product.website ? (
@@ -592,7 +600,6 @@ export default function SoftwareDetail() {
             <dl className="info-tiles">
               <Fact label="Plan">{sub.plan_name}</Fact>
               <Fact label="Stored status">{friendlyStatus(sub.stored_status)}</Fact>
-              <Fact label="License model">{licenseModelLabel(sub.license_model)}</Fact>
               <Fact label="Billing cycle">{billingCycleLabel(sub)}</Fact>
               <Fact label="Seats purchased">{seatsLabel(sub.seat_count)}</Fact>
               <Fact label="Seats allocated">{sub.open_allocated_quantity}</Fact>
@@ -723,7 +730,9 @@ export default function SoftwareDetail() {
             </header>
             <p className="muted">All amounts are in {sub.currency}. Figures are calculated by the server.</p>
             <dl className="snapshot-grid">
-              <Fact label="Period cost (committed)">{formatMoney(sub.currency, sub.committed_period_cost ?? sub.period_cost)}</Fact>
+              <Fact label={`${periodCostLabel(sub.billing_cycle, sub.custom_cycle_months, sub.license_model)} (committed)`}>
+                {formatMoney(sub.currency, sub.committed_period_cost ?? sub.period_cost)}
+              </Fact>
               <Fact label="Monthly recurring">{formatMoney(sub.currency, sub.monthly_recurring)}</Fact>
               <Fact label="Annual recurring">{formatMoney(sub.currency, sub.annualized_recurring)}</Fact>
               <Fact label="One-time">{formatMoney(sub.currency, sub.one_time_expenditure)}</Fact>
@@ -754,7 +763,7 @@ export default function SoftwareDetail() {
                     <tr>
                       <th>Date</th>
                       <th>Source</th>
-                      <th>Period cost</th>
+                      <th>Cost per billing cycle</th>
                       <th>Seats</th>
                       <th>By</th>
                     </tr>
@@ -779,6 +788,17 @@ export default function SoftwareDetail() {
               </div>
             )}
           </section>
+
+          {isUsagePlan(sub) ? (
+            <SoftwareUsagePanel
+              subscriptionId={sub.id}
+              planName={sub.plan_name}
+              currency={sub.currency}
+              startDate={sub.start_date}
+              canEdit={canEdit && sub.status !== 'ARCHIVED'}
+              onChanged={() => void load()}
+            />
+          ) : null}
         </>
       ) : null}
 
@@ -945,16 +965,16 @@ export default function SoftwareDetail() {
                   <>
                     <label>
                       Seat count
-                      <input name="seat_count" type="number" min="0" step="1" defaultValue={sub.seat_count} />
+                      <input name="seat_count" type="number" min="1" step="1" required defaultValue={sub.seat_count} />
                     </label>
                     <label>
-                      Unit price ({sub.currency})
+                      Price per seat ({sub.currency})
                       <input name="unit_price" type="number" min="0" step="0.01" defaultValue={sub.unit_price ?? ''} />
                     </label>
                   </>
                 ) : null}
                 <label>
-                  Period cost ({sub.currency})
+                  {periodCostLabel(sub.billing_cycle, sub.custom_cycle_months, sub.license_model)} ({sub.currency})
                   <input name="period_cost" type="number" min="0" step="0.01" defaultValue={sub.period_cost ?? ''} />
                 </label>
                 <label className="checkbox">

@@ -191,7 +191,7 @@ describe('Assets page delete', () => {
 
     const button = await screen.findByRole('button', { name: 'Delete AST-LAP-00001' });
     expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('title', expect.stringContaining('use Dump to retire it'));
+    expect(button).toHaveAttribute('title', expect.stringContaining('use Dispose asset to retire it'));
   });
 
   it('asks in an app dialog before deleting an unused asset', async () => {
@@ -206,9 +206,13 @@ describe('Assets page delete', () => {
     expect(within(dialog).getByText('AST-LAP-00001')).toBeInTheDocument();
     expect(confirmSpy).not.toHaveBeenCalled();
 
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeDisabled();
+    await user.type(within(dialog).getByRole('textbox'), 'Duplicate entry');
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
-    await waitFor(() => expect(mockedApi).toHaveBeenCalledWith('/api/assets/1', { method: 'DELETE' }));
+    await waitFor(() =>
+      expect(mockedApi).toHaveBeenCalledWith('/api/assets/1?reason=Duplicate%20entry', { method: 'DELETE' }),
+    );
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     confirmSpy.mockRestore();
   });

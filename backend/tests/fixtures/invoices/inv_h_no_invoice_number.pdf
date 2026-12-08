@@ -1,0 +1,244 @@
+%PDF-1.3
+%“Œ‹ž ReportLab Generated PDF document http://www.reportlab.com
+1 0 obj
+<<
+/F1 2 0 R /F2 3 0 R
+>>
+endobj
+2 0 obj
+<<
+/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
+>>
+endobj
+3 0 obj
+<<
+/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
+>>
+endobj
+4 0 obj
+<<
+/Contents 8 0 R /MediaBox [ 0 0 595.2756 841.8898 ] /Parent 7 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+5 0 obj
+<<
+/PageMode /UseNone /Pages 7 0 R /Type /Catalog
+>>
+endobj
+6 0 obj
+<<
+/Author (Synthetic test corpus) /CreationDate (D:20000101000000+00'00') /Creator (ReportLab PDF Library - www.reportlab.com) /Keywords () /ModDate (D:20000101000000+00'00') /Producer (ReportLab PDF Library - www.reportlab.com) 
+  /Subject (unspecified) /Title (Synthetic test invoice) /Trapped /False
+>>
+endobj
+7 0 obj
+<<
+/Count 1 /Kids [ 4 0 R ] /Type /Pages
+>>
+endobj
+8 0 obj
+<<
+/Length 4506
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+0 g
+BT /F2 14 Tf 16.8 TL ET
+BT 1 0 0 1 40 800 Tm (Kestrelon Demo Traders Pvt Ltd) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 40 788 Tm (Unit 4, Sample Industrial Estate) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 40 776 Tm (Pune, Maharashtra 411001) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 40 764 Tm (GSTIN: 27TESTK1001A1Z1) Tj T* ET
+0 g
+BT /F1 8 Tf 9.6 TL ET
+BT 1 0 0 1 40 752 Tm (Email: billing@kestrelon-demo.invalid   Phone: +91 20 5550 0101) Tj T* ET
+0 g
+BT /F2 16 Tf 19.2 TL ET
+BT 1 0 0 1 452.76 800 Tm (TAX INVOICE) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 380 776 Tm (Invoice Date: 17/11/2026) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 380 764 Tm (Due Date: 02/12/2026) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 380 752 Tm (PO No: PO-2026-1210) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 380 740 Tm (Payment Terms: Net 15 days) Tj T* ET
+.5 w
+.3 G
+n 40 722 m 555 722 l S
+.35 g
+BT /F2 8 Tf 9.6 TL ET
+BT 1 0 0 1 40 708 Tm (BILL TO) Tj T* ET
+0 g
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 40 696 Tm (Orchid Test Industries Pvt Ltd) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 40 685 Tm (Tower 3, Sample Business Park) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 40 674 Tm (Mumbai, Maharashtra 400001) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 40 663 Tm (GSTIN: 27TESTC9001F1Z6) Tj T* ET
+.35 g
+BT /F2 8 Tf 9.6 TL ET
+BT 1 0 0 1 300 708 Tm (SHIP TO) Tj T* ET
+0 g
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 300 696 Tm (Orchid Test Industries Pvt Ltd) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 300 685 Tm (Tower 3, Sample Business Park) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 300 674 Tm (Mumbai, Maharashtra 400001) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 300 663 Tm (GSTIN: 27TESTC9001F1Z6) Tj T* ET
+.5 w
+.3 G
+n 40 632 515 16 re S
+0 g
+BT /F2 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 44 636 Tm (#) Tj T* ET
+0 g
+BT /F2 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 62 636 Tm (Description) Tj T* ET
+0 g
+BT /F2 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 345 636 Tm (HSN/SAC) Tj T* ET
+0 g
+BT /F2 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 405.8305 636 Tm (Qty) Tj T* ET
+0 g
+BT /F2 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 466.5805 636 Tm (Rate) Tj T* ET
+0 g
+BT /F2 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 520.8955 636 Tm (Amount) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 44 618 Tm (1) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 62 618 Tm (Logitech M221 Wireless Mouse) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 345 618 Tm (84716060) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 391.488 618 Tm (10 Nos) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 457.478 618 Tm (600.00) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 517.972 618 Tm (6,000.00) Tj T* ET
+.3 w
+.3 G
+n 40 610 m 555 610 l S
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 400 588 Tm (Sub Total) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 517.972 588 Tm (6,000.00) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 400 575 Tm (Taxable Amount) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 517.972 575 Tm (6,000.00) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 400 562 Tm (CGST 9%) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 525.478 562 Tm (540.00) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 400 549 Tm (SGST 9%) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 525.478 549 Tm (540.00) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 400 536 Tm (Total Tax) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 517.972 536 Tm (1,080.00) Tj T* ET
+0 g
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 400 523 Tm (Grand Total) Tj T* ET
+0 g
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 517.972 523 Tm (7,080.00) Tj T* ET
+0 g
+BT /F1 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 40 504 Tm (Amount in words: \(synthetic\) 7,080.00 only) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 40 490 Tm (Payment terms: Net 15 days) Tj T* ET
+0 g
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 40 476 Tm (Bank details) Tj T* ET
+0 g
+BT /F1 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 40 465 Tm (Account name: Kestrelon Demo Traders Pvt Ltd) Tj T* ET
+0 g
+BT /F1 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 40 454 Tm (Bank: Sample Test Bank, Specimen Branch) Tj T* ET
+0 g
+BT /F1 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 40 443 Tm (A/c No: 000000000000 \(placeholder\)) Tj T* ET
+0 g
+BT /F1 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 40 432 Tm (IFSC: TEST0000001 \(placeholder\)) Tj T* ET
+0 g
+BT /F1 7.5 Tf 9 TL ET
+BT 1 0 0 1 40 40 Tm (This is a computer generated invoice and does not require a signature.) Tj T* ET
+.45 g
+BT /F1 7 Tf 8.4 TL ET
+BT 1 0 0 1 40 29 Tm (SYNTHETIC TEST DOCUMENT - fictional parties and placeholder identifiers - not a real bill) Tj T* ET
+ 
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000073 00000 n 
+0000000114 00000 n 
+0000000221 00000 n 
+0000000333 00000 n 
+0000000536 00000 n 
+0000000604 00000 n 
+0000000926 00000 n 
+0000000985 00000 n 
+trailer
+<<
+/ID 
+[<f78628be614fefd9f6aac670be919dab><f78628be614fefd9f6aac670be919dab>]
+% ReportLab generated PDF document -- digest (http://www.reportlab.com)
+
+/Info 6 0 R
+/Root 5 0 R
+/Size 9
+>>
+startxref
+5542
+%%EOF

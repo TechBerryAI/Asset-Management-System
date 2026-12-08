@@ -70,6 +70,7 @@ def user_with_permissions(db: Session):
         password: str = "UserPass123!",
         permissions: dict | None = None,
         role: str = "User",
+        department: str | None = None,
     ) -> User:
         user = User(
             email=email,
@@ -77,6 +78,7 @@ def user_with_permissions(db: Session):
             hashed_password=hash_password(password),
             role=role,
             permissions=permissions or {},
+            department=department,
             is_active=True,
         )
         db.add(user)

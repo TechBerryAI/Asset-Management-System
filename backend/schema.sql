@@ -55,6 +55,8 @@ CREATE TABLE users (
     hashed_password VARCHAR(255) NOT NULL,
     role            VARCHAR(50)  NOT NULL DEFAULT 'Admin',
     permissions     JSONB        NOT NULL DEFAULT '{}'::jsonb,
+    department      VARCHAR(30)  NULL,
+    designation     VARCHAR(60)  NULL,
     is_active       BOOLEAN      NOT NULL DEFAULT TRUE,
     token_version   INTEGER      NOT NULL DEFAULT 0,
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
@@ -62,11 +64,13 @@ CREATE TABLE users (
 
     CONSTRAINT uq_users_email UNIQUE (email),
     CONSTRAINT ck_users_role CHECK (role IN ('Admin', 'User')),
+    CONSTRAINT ck_users_department CHECK (department IS NULL OR department IN ('Accounts', 'HR', 'Operations', 'IT Admin')),
     CONSTRAINT ck_users_email_format CHECK (position('@' IN email) > 1),
     CONSTRAINT ck_users_email_lowercase CHECK (email = lower(email))
 );
 
 CREATE INDEX ix_users_is_active ON users (is_active);
+CREATE INDEX ix_users_department ON users (department);
 
 CREATE TRIGGER trg_users_updated_at
 BEFORE UPDATE ON users
@@ -158,6 +162,10 @@ CREATE TABLE vendors (
     address        TEXT         NULL,
     gst_number     VARCHAR(50)  NULL,
     status         VARCHAR(50)  NOT NULL DEFAULT 'Active',
+    repair_email   VARCHAR(255) NULL,
+    sales_email    VARCHAR(255) NULL,
+    cc_emails      TEXT         NULL,
+    expected_reply_days INTEGER NULL,
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
 
@@ -826,6 +834,8 @@ CREATE TABLE software_subscriptions (
     contract_reference            VARCHAR(255)   NULL,
     purchase_order_reference      VARCHAR(255)   NULL,
     notes                         TEXT           NULL,
+    cost_owner_department         VARCHAR(100)   NULL,
+    onboarded_on                  DATE           NULL,
     created_at                    TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
     updated_at                    TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
 
@@ -863,6 +873,7 @@ CREATE TABLE software_subscriptions (
     )
 );
 
+CREATE INDEX ix_software_subscriptions_cost_owner_department ON software_subscriptions (cost_owner_department);
 CREATE INDEX ix_software_subscriptions_product_id ON software_subscriptions (product_id);
 CREATE INDEX ix_software_subscriptions_license_model ON software_subscriptions (license_model);
 CREATE INDEX ix_software_subscriptions_billing_cycle ON software_subscriptions (billing_cycle);
@@ -1062,6 +1073,28 @@ CREATE TABLE software_attachments (
 
 CREATE INDEX ix_software_attachments_product_id ON software_attachments (product_id);
 
+-- Monthly usage of usage-based plans (AI spend). Alembic revision f7a3c1e9b5d2.
+CREATE TABLE software_usage_entries (
+    id               SERIAL PRIMARY KEY,
+    subscription_id  INTEGER        NOT NULL,
+    period           DATE           NOT NULL,
+    amount           NUMERIC(12, 2) NOT NULL,
+    currency         VARCHAR(3)     NOT NULL,
+    note             TEXT           NULL,
+    recorded_by      VARCHAR(255)   NULL,
+    actor_email      VARCHAR(255)   NULL,
+    created_at       TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
+    updated_at       TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT fk_software_usage_entries_subscription
+        FOREIGN KEY (subscription_id) REFERENCES software_subscriptions (id) ON DELETE CASCADE,
+    CONSTRAINT uq_software_usage_entries_subscription_period UNIQUE (subscription_id, period),
+    CONSTRAINT ck_software_usage_entries_amount CHECK (amount >= 0),
+    CONSTRAINT ck_software_usage_entries_first_of_month CHECK (EXTRACT(DAY FROM period) = 1)
+);
+
+CREATE INDEX ix_software_usage_entries_period ON software_usage_entries (period);
+
 COMMENT ON TABLE software_products IS 'Catalog of software products; separate from hardware assets.';
 COMMENT ON TABLE software_subscriptions IS 'Current commercial term for a software product plan.';
 COMMENT ON TABLE software_allocations IS 'Seat or entitlement allocations; revoke sets revoked_at.';
@@ -1069,5 +1102,524 @@ COMMENT ON TABLE software_renewal_terms IS 'Immutable prior and new term snapsho
 COMMENT ON TABLE software_cost_changes IS 'Append-only commercial amount changes from edits or renewals.';
 COMMENT ON TABLE software_history IS 'Human-readable software timeline; append-only.';
 COMMENT ON TABLE software_attachments IS 'Contracts and invoices for software products.';
+COMMENT ON TABLE software_usage_entries IS 'What a usage-based software plan (API, pay as you go) was billed each month.';
+
+-- =============================================================================
+-- Audit trail (append-only). Alembic revision d1a7e3c5b9f2.
+-- =============================================================================
+
+CREATE OR REPLACE FUNCTION prevent_audit_log_mutation()
+RETURNS TRIGGER AS $$
+BEGIN
+    RAISE EXCEPTION 'audit_log is append-only: rows cannot be changed or deleted';
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TABLE audit_log (
+    id            BIGSERIAL PRIMARY KEY,
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    entity_type   VARCHAR(30)  NOT NULL,
+    entity_id     INTEGER      NULL,
+    asset_id      INTEGER      NULL,
+    action        VARCHAR(60)  NOT NULL,
+    summary       TEXT         NULL,
+    changes       JSONB        NULL,
+    reason        TEXT         NULL,
+    details       JSONB        NULL,
+    actor_user_id INTEGER      NULL,
+    actor_name    VARCHAR(255) NULL,
+    actor_email   VARCHAR(255) NULL,
+    source        VARCHAR(20)  NOT NULL DEFAULT 'web',
+    reference_no  VARCHAR(40)  NULL,
+    file_ids      JSONB        NULL,
+    legacy_ref    VARCHAR(60)  NULL,
+
+    CONSTRAINT uq_audit_log_legacy_ref UNIQUE (legacy_ref),
+    CONSTRAINT ck_audit_log_source CHECK (source IN ('web', 'system', 'tasqberry', 'email', 'legacy'))
+);
+
+CREATE INDEX ix_audit_log_created_at ON audit_log (created_at);
+CREATE INDEX ix_audit_log_asset_id ON audit_log (asset_id);
+CREATE INDEX ix_audit_log_asset_created ON audit_log (asset_id, created_at);
+CREATE INDEX ix_audit_log_entity ON audit_log (entity_type, entity_id);
+CREATE INDEX ix_audit_log_action ON audit_log (action);
+CREATE INDEX ix_audit_log_actor_email ON audit_log (actor_email);
+CREATE INDEX ix_audit_log_reference_no ON audit_log (reference_no);
+
+CREATE TRIGGER trg_audit_log_no_update
+BEFORE UPDATE ON audit_log
+FOR EACH ROW EXECUTE PROCEDURE prevent_audit_log_mutation();
+
+CREATE TRIGGER trg_audit_log_no_delete
+BEFORE DELETE ON audit_log
+FOR EACH ROW EXECUTE PROCEDURE prevent_audit_log_mutation();
+
+COMMENT ON TABLE audit_log IS 'Permanent audit trail: who, what, when, old and new value, why. Append-only.';
+
+-- =============================================================================
+-- Shared file store, condition inspections, app settings. Alembic revision f3c9a5e7b2d4.
+-- =============================================================================
+CREATE TABLE files (
+    id                 SERIAL PRIMARY KEY,
+    entity_type        VARCHAR(30)  NOT NULL,
+    entity_id          INTEGER      NULL,
+    label              VARCHAR(60)  NULL,
+    file_name          VARCHAR(255) NOT NULL,
+    content_type       VARCHAR(100) NOT NULL,
+    size_bytes         INTEGER      NOT NULL,
+    checksum_sha256    VARCHAR(64)  NOT NULL,
+    storage_key        VARCHAR(120) NOT NULL,
+    width              INTEGER      NULL,
+    height             INTEGER      NULL,
+    file_data          BYTEA        NOT NULL,
+    thumbnail_data     BYTEA        NULL,
+    uploaded_by        VARCHAR(255) NULL,
+    uploaded_by_email  VARCHAR(255) NULL,
+    uploaded_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_files_storage_key UNIQUE (storage_key),
+    CONSTRAINT ck_files_size CHECK (size_bytes > 0)
+);
+
+CREATE TABLE asset_inspections (
+    id                  SERIAL PRIMARY KEY,
+    asset_id            INTEGER      NOT NULL REFERENCES assets (id),
+    stage               VARCHAR(30)  NOT NULL,
+    related_type        VARCHAR(20)  NULL,
+    related_id          INTEGER      NULL,
+    checklist           JSONB        NOT NULL DEFAULT '{}'::jsonb,
+    overall_condition   VARCHAR(30)  NOT NULL,
+    notes               TEXT         NULL,
+    employee_id         INTEGER      NULL REFERENCES employees (id),
+    photo_count         INTEGER      NOT NULL DEFAULT 0,
+    inspected_by        VARCHAR(255) NULL,
+    inspected_by_email  VARCHAR(255) NULL,
+    inspected_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT ck_asset_inspections_stage CHECK (
+        stage IN ('ISSUE', 'RETURN', 'REPAIR_DISPATCH', 'REPAIR_RECEIVED', 'DISPOSAL')
+    ),
+    CONSTRAINT ck_asset_inspections_condition CHECK (
+        overall_condition IN ('Good', 'Minor wear', 'Damaged', 'Beyond repair')
+    )
+);
+
+CREATE TABLE app_settings (
+    key         VARCHAR(80)  PRIMARY KEY,
+    value       JSONB        NOT NULL,
+    updated_by  VARCHAR(255) NULL,
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX ix_files_entity ON files (entity_type, entity_id);
+CREATE INDEX ix_files_checksum_sha256 ON files (checksum_sha256);
+CREATE INDEX ix_asset_inspections_asset_id ON asset_inspections (asset_id);
+CREATE INDEX ix_asset_inspections_asset_time ON asset_inspections (asset_id, inspected_at);
+
+CREATE OR REPLACE FUNCTION guard_files()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        IF OLD.entity_type = 'inspection' THEN
+            RAISE EXCEPTION 'inspection photos are never deleted';
+        END IF;
+        RETURN OLD;
+    END IF;
+    IF NEW.file_data IS DISTINCT FROM OLD.file_data
+       OR NEW.checksum_sha256 IS DISTINCT FROM OLD.checksum_sha256
+       OR NEW.storage_key IS DISTINCT FROM OLD.storage_key THEN
+        RAISE EXCEPTION 'a stored file cannot be changed; upload a new one';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION guard_asset_inspections()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'asset inspections are never deleted';
+    END IF;
+    IF OLD.related_id IS NOT NULL
+       OR NEW.asset_id IS DISTINCT FROM OLD.asset_id
+       OR NEW.stage IS DISTINCT FROM OLD.stage
+       OR NEW.checklist IS DISTINCT FROM OLD.checklist
+       OR NEW.overall_condition IS DISTINCT FROM OLD.overall_condition
+       OR NEW.notes IS DISTINCT FROM OLD.notes
+       OR NEW.employee_id IS DISTINCT FROM OLD.employee_id
+       OR NEW.photo_count IS DISTINCT FROM OLD.photo_count
+       OR NEW.inspected_by IS DISTINCT FROM OLD.inspected_by
+       OR NEW.inspected_by_email IS DISTINCT FROM OLD.inspected_by_email
+       OR NEW.inspected_at IS DISTINCT FROM OLD.inspected_at THEN
+        RAISE EXCEPTION 'an inspection cannot be changed; record a new one';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_files_guard BEFORE UPDATE OR DELETE ON files FOR EACH ROW EXECUTE PROCEDURE guard_files();
+CREATE TRIGGER trg_asset_inspections_guard BEFORE UPDATE OR DELETE ON asset_inspections FOR EACH ROW EXECUTE PROCEDURE guard_asset_inspections();
+
+COMMENT ON TABLE files IS 'Photos, invoices and quotes. Inspection photos are never deleted; stored bytes never change.';
+COMMENT ON TABLE asset_inspections IS 'Condition checks with photos. Never deleted; linked once to the action that used them.';
+COMMENT ON TABLE app_settings IS 'Admin-editable settings that are not secrets.';
+
+-- =============================================================================
+-- Vendor emails: templates and outbox. Alembic revision a5d1c7e9f3b6.
+-- =============================================================================
+CREATE TABLE email_templates (
+    id          SERIAL PRIMARY KEY,
+    code        VARCHAR(40)  NOT NULL,
+    name        VARCHAR(120) NOT NULL,
+    subject     VARCHAR(300) NOT NULL,
+    body        TEXT         NOT NULL,
+    active      BOOLEAN      NOT NULL DEFAULT TRUE,
+    updated_by  VARCHAR(255) NULL,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_email_templates_code UNIQUE (code)
+);
+
+CREATE TABLE email_outbox (
+    id                   SERIAL PRIMARY KEY,
+    reference_no         VARCHAR(40)  NULL,
+    template_code        VARCHAR(40)  NULL,
+    kind                 VARCHAR(20)  NOT NULL DEFAULT 'ORIGINAL',
+    to_addrs             TEXT         NOT NULL,
+    cc_addrs             TEXT         NULL,
+    subject              VARCHAR(300) NOT NULL,
+    body                 TEXT         NOT NULL,
+    attachment_file_ids  JSONB        NULL,
+    related_type         VARCHAR(30)  NULL,
+    related_id           INTEGER      NULL,
+    asset_id             INTEGER      NULL,
+    vendor_id            INTEGER      NULL REFERENCES vendors (id),
+    parent_id            INTEGER      NULL REFERENCES email_outbox (id),
+    status               VARCHAR(20)  NOT NULL DEFAULT 'QUEUED',
+    attempts             INTEGER      NOT NULL DEFAULT 0,
+    last_error           TEXT         NULL,
+    next_attempt_at      TIMESTAMPTZ  NULL,
+    sent_at              TIMESTAMPTZ  NULL,
+    expects_reply        BOOLEAN      NOT NULL DEFAULT FALSE,
+    reminder_count       INTEGER      NOT NULL DEFAULT 0,
+    next_reminder_at     TIMESTAMPTZ  NULL,
+    replied_at           TIMESTAMPTZ  NULL,
+    replied_by           VARCHAR(255) NULL,
+    escalated_at         TIMESTAMPTZ  NULL,
+    created_by           VARCHAR(255) NULL,
+    created_by_email     VARCHAR(255) NULL,
+    created_by_user_id   INTEGER      NULL REFERENCES users (id) ON DELETE SET NULL,
+    failure_alerted_at   TIMESTAMPTZ  NULL,
+    created_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT ck_email_outbox_status CHECK (status IN ('QUEUED', 'SENT', 'FAILED', 'CANCELLED')),
+    CONSTRAINT ck_email_outbox_kind CHECK (kind IN ('ORIGINAL', 'REMINDER', 'ESCALATION', 'ALERT', 'TEST'))
+);
+
+CREATE INDEX ix_email_outbox_reference_no ON email_outbox (reference_no);
+CREATE INDEX ix_email_outbox_related ON email_outbox (related_type, related_id);
+CREATE INDEX ix_email_outbox_due ON email_outbox (status, next_attempt_at);
+CREATE INDEX ix_email_outbox_reminder ON email_outbox (next_reminder_at);
+CREATE INDEX ix_email_outbox_asset_id ON email_outbox (asset_id);
+CREATE INDEX ix_email_outbox_vendor_id ON email_outbox (vendor_id);
+CREATE INDEX ix_email_outbox_created_by_user_id ON email_outbox (created_by_user_id);
+
+COMMENT ON TABLE email_outbox IS 'Every email the system sends, with retries, reminders and replies.';
+
+-- =============================================================================
+-- Approval workflow. Alembic revision b6e2d8f4a7c1.
+-- =============================================================================
+CREATE TABLE approval_rules (
+    id               SERIAL PRIMARY KEY,
+    organization_id  INTEGER       NULL,
+    request_type     VARCHAR(20)   NOT NULL,
+    name             VARCHAR(120)  NOT NULL,
+    department       VARCHAR(30)   NULL,
+    min_amount       NUMERIC(14,2) NULL,
+    max_amount       NUMERIC(14,2) NULL,
+    steps            JSONB         NOT NULL,
+    active           BOOLEAN       NOT NULL DEFAULT TRUE,
+    updated_by       VARCHAR(255)  NULL,
+    created_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+    updated_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT ck_approval_rules_department CHECK (department IS NULL OR department IN ('Accounts', 'HR', 'Operations', 'IT Admin')),
+    CONSTRAINT ck_approval_rules_type CHECK (request_type IN ('PROCUREMENT', 'REPLACEMENT', 'DISPOSAL', 'OTHER')),
+    CONSTRAINT ck_approval_rules_amounts CHECK (
+        min_amount IS NULL OR max_amount IS NULL OR min_amount <= max_amount
+    )
+);
+
+CREATE TABLE approval_requests (
+    id                    SERIAL PRIMARY KEY,
+    organization_id       INTEGER       NULL,
+    reference_no          VARCHAR(40)   NULL,
+    request_type          VARCHAR(20)   NOT NULL,
+    status                VARCHAR(20)   NOT NULL DEFAULT 'DRAFT',
+    title                 VARCHAR(200)  NOT NULL,
+    department            VARCHAR(30)   NULL,
+    details               TEXT          NULL,
+    asset_id              INTEGER       NULL REFERENCES assets (id),
+    item_description      VARCHAR(300)  NULL,
+    specifications        TEXT          NULL,
+    quantity              INTEGER       NULL,
+    estimated_cost        NUMERIC(14,2) NULL,
+    currency              VARCHAR(3)    NOT NULL DEFAULT 'INR',
+    vendor_ids            JSONB         NULL,
+    rule_id               INTEGER       NULL,
+    rule_snapshot         JSONB         NULL,
+    current_step          INTEGER       NULL,
+    round                 INTEGER       NOT NULL DEFAULT 0,
+    requested_by_user_id  INTEGER       NULL REFERENCES users (id) ON DELETE SET NULL,
+    requested_by_name     VARCHAR(255)  NOT NULL,
+    requested_by_email    VARCHAR(255)  NOT NULL,
+    submitted_at          TIMESTAMPTZ   NULL,
+    decided_at            TIMESTAMPTZ   NULL,
+    completed_at          TIMESTAMPTZ   NULL,
+    completion_note       TEXT          NULL,
+    quotation_requested_at TIMESTAMPTZ  NULL,
+    selected_quotation_id INTEGER       NULL,
+    order_placed_at       TIMESTAMPTZ   NULL,
+    order_reference       VARCHAR(60)   NULL,
+    order_vendor_id       INTEGER       NULL,
+    order_note            TEXT          NULL,
+    ordered_by            VARCHAR(255)  NULL,
+    created_at            TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+    updated_at            TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_approval_requests_reference_no UNIQUE (reference_no),
+    CONSTRAINT ck_approval_requests_type CHECK (request_type IN ('PROCUREMENT', 'REPLACEMENT', 'DISPOSAL', 'OTHER')),
+    CONSTRAINT ck_approval_requests_status CHECK (
+        status IN ('DRAFT', 'PENDING', 'SENT_BACK', 'APPROVED', 'REJECTED', 'CANCELLED', 'COMPLETED')
+    ),
+    CONSTRAINT ck_approval_requests_cost CHECK (estimated_cost IS NULL OR estimated_cost >= 0)
+);
+
+CREATE TABLE approval_quotations (
+    id            SERIAL PRIMARY KEY,
+    request_id    INTEGER       NOT NULL REFERENCES approval_requests (id) ON DELETE CASCADE,
+    vendor_id     INTEGER       NULL REFERENCES vendors (id) ON DELETE SET NULL,
+    vendor_name   VARCHAR(255)  NOT NULL,
+    amount        NUMERIC(14,2) NOT NULL,
+    currency      VARCHAR(3)    NOT NULL DEFAULT 'INR',
+    valid_until   DATE          NULL,
+    delivery_days INTEGER       NULL,
+    notes         TEXT          NULL,
+    recorded_by   VARCHAR(255)  NULL,
+    created_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_approval_quotations_amount CHECK (amount >= 0)
+);
+
+CREATE INDEX ix_approval_quotations_request_id ON approval_quotations (request_id);
+
+CREATE TABLE company_holidays (
+    id           SERIAL PRIMARY KEY,
+    holiday_date DATE         NOT NULL UNIQUE,
+    name         VARCHAR(120) NOT NULL,
+    created_by   VARCHAR(255) NULL,
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE approval_steps (
+    id                 SERIAL PRIMARY KEY,
+    request_id         INTEGER      NOT NULL REFERENCES approval_requests (id),
+    round              INTEGER      NOT NULL DEFAULT 1,
+    step_no            INTEGER      NOT NULL,
+    label              VARCHAR(120) NOT NULL,
+    approver_department VARCHAR(30) NULL,
+    approver_designation VARCHAR(60) NULL,
+    approver_user_ids  JSONB        NOT NULL DEFAULT '[]'::jsonb,
+    backup_user_ids    JSONB        NOT NULL DEFAULT '[]'::jsonb,
+    time_limit_days    INTEGER      NOT NULL DEFAULT 2,
+    status             VARCHAR(20)  NOT NULL DEFAULT 'WAITING',
+    due_at             TIMESTAMPTZ  NULL,
+    reminded_at        TIMESTAMPTZ  NULL,
+    escalated_at       TIMESTAMPTZ  NULL,
+    acted_by_user_id   INTEGER      NULL REFERENCES users (id) ON DELETE SET NULL,
+    acted_by_name      VARCHAR(255) NULL,
+    comment            TEXT         NULL,
+    acted_at           TIMESTAMPTZ  NULL,
+    created_at         TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_approval_steps_round_step UNIQUE (request_id, round, step_no),
+    CONSTRAINT ck_approval_steps_status CHECK (
+        status IN ('WAITING', 'PENDING', 'APPROVED', 'REJECTED', 'SENT_BACK', 'CANCELLED')
+    )
+);
+
+CREATE INDEX ix_approval_rules_organization_id ON approval_rules (organization_id);
+CREATE INDEX ix_approval_rules_request_type ON approval_rules (request_type);
+CREATE INDEX ix_approval_requests_organization_id ON approval_requests (organization_id);
+CREATE INDEX ix_approval_requests_request_type ON approval_requests (request_type);
+CREATE INDEX ix_approval_requests_status ON approval_requests (status);
+CREATE INDEX ix_approval_requests_requested_by_user_id ON approval_requests (requested_by_user_id);
+CREATE INDEX ix_approval_requests_asset_status ON approval_requests (asset_id, status);
+CREATE INDEX ix_approval_steps_request_id ON approval_steps (request_id);
+CREATE INDEX ix_approval_steps_due ON approval_steps (status, due_at);
+
+COMMENT ON TABLE approval_requests IS 'Procurement, replacement, disposal and other requests waiting for or given approval.';
+
+-- =============================================================================
+-- Asset tickets and integration events (TasQBerry). Alembic revision c8f4a2e6b9d3.
+-- =============================================================================
+CREATE TABLE asset_tickets (
+    id                   SERIAL PRIMARY KEY,
+    organization_id      INTEGER      NULL,
+    ticket_no            VARCHAR(40)  NULL,
+    source               VARCHAR(20)  NOT NULL DEFAULT 'MANUAL',
+    external_system      VARCHAR(30)  NULL,
+    external_ticket_id   VARCHAR(100) NULL,
+    external_url         VARCHAR(500) NULL,
+    external_status      VARCHAR(30)  NULL,
+    asset_id             INTEGER      NULL REFERENCES assets (id),
+    employee_id          INTEGER      NULL REFERENCES employees (id),
+    reporter_code        VARCHAR(50)  NULL,
+    reporter_name        VARCHAR(255) NULL,
+    asset_code_hint      VARCHAR(50)  NULL,
+    serial_hint          VARCHAR(100) NULL,
+    title                VARCHAR(300) NOT NULL,
+    description          TEXT         NULL,
+    priority             VARCHAR(20)  NOT NULL DEFAULT 'NORMAL',
+    external_priority    VARCHAR(10)  NULL,
+    status               VARCHAR(30)  NOT NULL DEFAULT 'NEW',
+    needs_asset_match    BOOLEAN      NOT NULL DEFAULT FALSE,
+    match_method         VARCHAR(30)  NULL,
+    assigned_to_user_id  INTEGER      NULL REFERENCES users (id) ON DELETE SET NULL,
+    repair_id            INTEGER      NULL REFERENCES asset_repairs (id),
+    approval_request_id  INTEGER      NULL REFERENCES approval_requests (id),
+    resolution           TEXT         NULL,
+    resolved_at          TIMESTAMPTZ  NULL,
+    closed_at            TIMESTAMPTZ  NULL,
+    created_by           VARCHAR(255) NULL,
+    created_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_asset_tickets_ticket_no UNIQUE (ticket_no),
+    CONSTRAINT uq_asset_tickets_external UNIQUE (external_system, external_ticket_id),
+    CONSTRAINT ck_asset_tickets_status CHECK (
+        status IN ('NEW', 'UNDER_DIAGNOSIS', 'SENT_TO_VENDOR', 'IN_REPAIR', 'WAITING_APPROVAL', 'RESOLVED', 'CLOSED')
+    ),
+    CONSTRAINT ck_asset_tickets_priority CHECK (priority IN ('LOW', 'NORMAL', 'HIGH', 'CRITICAL'))
+);
+
+CREATE TABLE asset_ticket_comments (
+    id                   SERIAL PRIMARY KEY,
+    ticket_id            INTEGER      NOT NULL REFERENCES asset_tickets (id),
+    source               VARCHAR(20)  NOT NULL,
+    external_comment_id  VARCHAR(100) NULL,
+    author_name          VARCHAR(255) NULL,
+    body                 TEXT         NOT NULL,
+    created_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_asset_ticket_comments_external UNIQUE (ticket_id, external_comment_id)
+);
+
+CREATE TABLE integration_events (
+    id                  SERIAL PRIMARY KEY,
+    organization_id     INTEGER      NULL,
+    system              VARCHAR(30)  NOT NULL,
+    direction           VARCHAR(3)   NOT NULL,
+    event_type          VARCHAR(60)  NOT NULL,
+    event_id            VARCHAR(120) NULL,
+    external_ticket_id  VARCHAR(100) NULL,
+    ticket_id           INTEGER      NULL REFERENCES asset_tickets (id),
+    payload             JSONB        NULL,
+    status              VARCHAR(20)  NOT NULL,
+    attempts            INTEGER      NOT NULL DEFAULT 0,
+    last_error          TEXT         NULL,
+    next_attempt_at     TIMESTAMPTZ  NULL,
+    processed_at        TIMESTAMPTZ  NULL,
+    created_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT ck_integration_events_direction CHECK (direction IN ('IN', 'OUT')),
+    CONSTRAINT ck_integration_events_status CHECK (
+        status IN ('RECEIVED', 'PROCESSED', 'DUPLICATE', 'REJECTED', 'FAILED', 'QUEUED', 'HELD', 'SENT')
+    )
+);
+
+CREATE INDEX ix_asset_tickets_organization_id ON asset_tickets (organization_id);
+CREATE INDEX ix_asset_tickets_asset_id ON asset_tickets (asset_id);
+CREATE INDEX ix_asset_tickets_employee_id ON asset_tickets (employee_id);
+CREATE INDEX ix_asset_tickets_status ON asset_tickets (status);
+CREATE INDEX ix_asset_tickets_status_match ON asset_tickets (status, needs_asset_match);
+CREATE INDEX ix_asset_ticket_comments_ticket_id ON asset_ticket_comments (ticket_id);
+CREATE INDEX ix_integration_events_ticket_id ON integration_events (ticket_id);
+CREATE INDEX ix_integration_events_due ON integration_events (status, next_attempt_at);
+CREATE INDEX ix_integration_events_system_ticket ON integration_events (system, external_ticket_id);
+CREATE UNIQUE INDEX uq_integration_events_inbound ON integration_events (system, event_id) WHERE direction = 'IN' AND event_id IS NOT NULL;
+
+-- =============================================================================
+-- Invoice PDF imports. Alembic revision e1b5c9d3f7a2.
+-- =============================================================================
+CREATE TABLE invoice_imports (
+    id                 SERIAL PRIMARY KEY,
+    organization_id    INTEGER       NULL,
+    reference_no       VARCHAR(40)   NULL,
+    file_id            INTEGER       NOT NULL REFERENCES files (id),
+    file_checksum      VARCHAR(64)   NOT NULL,
+    status             VARCHAR(30)   NOT NULL,
+    vendor_id          INTEGER       NULL REFERENCES vendors (id),
+    vendor_name        VARCHAR(255)  NULL,
+    vendor_gstin       VARCHAR(20)   NULL,
+    invoice_no         VARCHAR(60)   NULL,
+    invoice_date       DATE          NULL,
+    due_date           DATE          NULL,  -- Alembic revision a9d4b7e1c3f5
+    po_number          VARCHAR(60)   NULL,
+    subtotal           NUMERIC(14,2) NULL,
+    cgst               NUMERIC(14,2) NULL,  -- Alembic revision a9d4b7e1c3f5
+    sgst               NUMERIC(14,2) NULL,  -- Alembic revision a9d4b7e1c3f5
+    igst               NUMERIC(14,2) NULL,  -- Alembic revision a9d4b7e1c3f5
+    tax_total          NUMERIC(14,2) NULL,
+    grand_total        NUMERIC(14,2) NULL,
+    currency           VARCHAR(3)    NOT NULL DEFAULT 'INR',
+    extraction_method  VARCHAR(20)   NOT NULL DEFAULT 'none',
+    raw_text           TEXT          NULL,
+    extracted          JSONB         NULL,
+    confidence         JSONB         NULL,
+    issues             JSONB         NULL,
+    uploaded_by        VARCHAR(255)  NULL,
+    uploaded_by_email  VARCHAR(255)  NULL,
+    reviewed_by        VARCHAR(255)  NULL,
+    approved_by        VARCHAR(255)  NULL,
+    approved_at        TIMESTAMPTZ   NULL,
+    rejected_reason    TEXT          NULL,
+    error              TEXT          NULL,
+    created_at         TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+    updated_at         TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_invoice_imports_reference_no UNIQUE (reference_no),
+    CONSTRAINT ck_invoice_imports_status CHECK (
+        status IN ('READY_FOR_REVIEW', 'NEEDS_MANUAL', 'DUPLICATE', 'REJECTED', 'ASSETS_CREATED')
+    )
+);
+
+CREATE TABLE invoice_import_items (
+    id               SERIAL PRIMARY KEY,
+    import_id        INTEGER       NOT NULL REFERENCES invoice_imports (id),
+    line_no          INTEGER       NOT NULL,
+    description      VARCHAR(500)  NULL,
+    asset_type_id    INTEGER       NULL REFERENCES asset_types (id),
+    brand            VARCHAR(100)  NULL,
+    model            VARCHAR(100)  NULL,
+    serial_number    VARCHAR(100)  NULL,
+    unit_price       NUMERIC(12,2) NULL,
+    tax_amount       NUMERIC(12,2) NULL,
+    warranty_months  INTEGER       NULL,
+    processor        VARCHAR(100)  NULL,
+    ram              VARCHAR(50)   NULL,
+    storage          VARCHAR(50)   NULL,
+    confidence       JSONB         NULL,
+    asset_id         INTEGER       NULL REFERENCES assets (id),
+    created_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX ix_invoice_imports_organization_id ON invoice_imports (organization_id);
+CREATE INDEX ix_invoice_imports_file_checksum ON invoice_imports (file_checksum);
+CREATE INDEX ix_invoice_imports_status ON invoice_imports (status);
+CREATE INDEX ix_invoice_imports_vendor_invoice ON invoice_imports (vendor_id, invoice_no);
+CREATE INDEX ix_invoice_import_items_import_id ON invoice_import_items (import_id);
+CREATE UNIQUE INDEX uq_invoice_imports_applied ON invoice_imports (vendor_id, lower(invoice_no)) WHERE status = 'ASSETS_CREATED';
 
 COMMIT;

@@ -6,11 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.core.access import (
     FORBIDDEN_ADMIN,
+    FORBIDDEN_IT_ADMIN,
     FORBIDDEN_READ,
     FORBIDDEN_WRITE,
     can_read,
     can_write,
     is_admin,
+    is_it_admin,
 )
 from app.core.database import get_db
 from app.core.security import decode_access_token
@@ -78,6 +80,13 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 
+def require_it_admin(current_user: User = Depends(get_current_user)) -> User:
+    """Photo evidence is for the IT Admin department. The Admin role alone does not pass."""
+    if not is_it_admin(current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=FORBIDDEN_IT_ADMIN)
+    return current_user
+
+
 def require_read(module: str):
     def checker(current_user: User = Depends(get_current_user)) -> User:
         if not can_read(current_user, module):
@@ -109,5 +118,17 @@ def require_read_or_write(read_module: str, *write_modules: str):
         if any(can_write(current_user, module) for module in write_modules):
             return current_user
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=FORBIDDEN_READ)
+
+    return checker
+
+
+def require_any_write(*modules: str):
+    """Write access to at least one of these modules (for example, whoever records
+    returns or repairs may take a condition check)."""
+
+    def checker(current_user: User = Depends(get_current_user)) -> User:
+        if any(can_write(current_user, module) for module in modules):
+            return current_user
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=FORBIDDEN_WRITE)
 
     return checker

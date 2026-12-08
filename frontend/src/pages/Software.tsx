@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import FilterMenu from '../components/FilterMenu';
 import PageHeader from '../components/PageHeader';
 import SearchBar from '../components/SearchBar';
+import SoftwareTabs from '../components/SoftwareTabs';
 import StatusBadge from '../components/StatusBadge';
 import TableRowLink from '../components/TableRowLink';
 import { IconEdit, IconTrash } from '../components/icons';
@@ -15,7 +16,6 @@ import { useNotice } from '../notice/NoticeContext';
 import {
   BILLING_CYCLE_LABELS,
   CATEGORY_OPTIONS,
-  LICENSE_MODEL_LABELS,
   RENEWAL_STATE_LABELS,
   billingCycleLabel,
   renewalStateLabel,
@@ -58,7 +58,6 @@ export default function Software() {
   const [category, setCategory] = useState('');
   const [renewalState, setRenewalState] = useState('');
   const [cycle, setCycle] = useState('');
-  const [license, setLicense] = useState('');
   const [pendingDelete, setPendingDelete] = useState<SoftwareProductListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -99,7 +98,6 @@ export default function Software() {
         if (category && product.category !== category) return false;
         if (renewalState && sub?.renewal_state !== renewalState) return false;
         if (cycle && sub?.billing_cycle !== cycle) return false;
-        if (license && sub?.license_model !== license) return false;
         return matchesSearch(q, [
           product.name,
           product.category,
@@ -112,7 +110,7 @@ export default function Software() {
           sub?.renewal_state ? renewalStateLabel(sub.renewal_state) : '',
         ]);
       }),
-    [items, q, status, category, renewalState, cycle, license],
+    [items, q, status, category, renewalState, cycle],
   );
 
   async function confirmDelete() {
@@ -136,7 +134,7 @@ export default function Software() {
   return (
     <div>
       <PageHeader
-        title="Software"
+        title="Software/Application"
         subtitle="Search and manage software subscriptions"
         actions={
           canEdit ? (
@@ -146,9 +144,10 @@ export default function Software() {
           ) : undefined
         }
       />
+      <SoftwareTabs />
       {error ? <div className="alert error">{error}</div> : null}
 
-      <SearchBar value={q} onChange={setQ} placeholder="Search product, plan, owner, category, status">
+      <SearchBar value={q} onChange={setQ} placeholder="Search product, plan, department, category, status">
         <FilterMenu
           label="Status"
           value={status}
@@ -182,15 +181,6 @@ export default function Software() {
           ]}
           onChange={setCycle}
         />
-        <FilterMenu
-          label="License"
-          value={license}
-          options={[
-            { value: '', label: 'All' },
-            ...Object.entries(LICENSE_MODEL_LABELS).map(([value, label]) => ({ value, label })),
-          ]}
-          onChange={setLicense}
-        />
       </SearchBar>
 
       <section className="panel">
@@ -211,7 +201,7 @@ export default function Software() {
                 <th>Seats</th>
                 <th>Cost</th>
                 <th>Renewal</th>
-                <th>Owner</th>
+                <th>Department</th>
                 {canEdit ? <th className="col-actions">Actions</th> : null}
               </tr>
             </thead>
@@ -280,7 +270,7 @@ export default function Software() {
                           <span className="muted">—</span>
                         )}
                       </td>
-                      <td>{product.owner_name || '—'}</td>
+                      <td>{product.department || '—'}</td>
                       {canEdit ? (
                         <td className="col-actions">
                           <div className="table-actions">

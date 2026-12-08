@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/client';
-import type { SoftwareProductDetail } from '../types';
+import type { SoftwareProductDetail, SoftwareUsageEntry } from '../types';
 import { product, subscription } from '../test/softwareFixtures';
 import SoftwareDetail from './SoftwareDetail';
 
@@ -22,17 +22,19 @@ vi.mock('../auth/AuthContext', () => ({
 
 const mockedApi = vi.mocked(api);
 
-function mockPage(data: SoftwareProductDetail) {
+function mockPage(data: SoftwareProductDetail, usage: SoftwareUsageEntry[] = []) {
   mockedApi.mockImplementation((path: string) => {
     if (path === '/api/software/products/5') return Promise.resolve(data);
     if (path === '/api/employees') return Promise.resolve([]);
+    // Usage-based plans list their monthly usage entries.
+    if (/^\/api\/software\/subscriptions\/\d+\/usage$/.test(path)) return Promise.resolve(usage);
     return Promise.reject(new Error(`unexpected ${path}`));
   });
 }
 
-function renderPage() {
+function renderPage(url = '/software/5') {
   return render(
-    <MemoryRouter initialEntries={['/software/5']}>
+    <MemoryRouter initialEntries={[url]}>
       <Routes>
         <Route path="/software/:id" element={<SoftwareDetail />} />
       </Routes>
@@ -238,5 +240,86 @@ describe('SoftwareDetail budget versus actual', () => {
     const cost = within(await screen.findByLabelText('Cost'));
     expect(cost.getByText('Actual usage').nextElementSibling).toHaveTextContent('$320');
     expect(cost.getByText('Budget (estimated)').nextElementSibling).toHaveTextContent('$500');
+  });
+});
+
+describe('SoftwareDetail monthly usage', () => {
+  beforeEach(() => {
+    mockedApi.mockReset();
+  });
+
+  const usagePlan = (overrides = {}) =>
+    subscription({
+      license_model: 'USAGE',
+      billing_cycle: 'USAGE',
+      seat_count: null,
+      unit_price: null,
+      period_cost: null,
+      ...overrides,
+    });
+
+  const entry: SoftwareUsageEntry = {
+    id: 1,
+    subscription_id: 11,
+    month: '2026-11',
+    amount: '320.00',
+    currency: 'USD',
+    note: 'INV-7',
+    recorded_by: 'Admin User',
+    updated_at: null,
+  };
+
+  it('shows the monthly usage panel, with its entries, on a usage-based plan', async () => {
+    mockPage(product([usagePlan()]), [entry]);
+    renderPage();
+
+    const panel = within(await screen.findByLabelText('Monthly usage'));
+    expect(await panel.findByText('November 2026')).toBeInTheDocument();
+    expect(panel.getByText('INV-7')).toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'Save month' })).toBeInTheDocument();
+    expect(mockedApi).toHaveBeenCalledWith('/api/software/subscriptions/11/usage');
+  });
+
+  it('does not show it on a seat-based plan and never asks for usage', async () => {
+    mockPage(product([subscription()]));
+    renderPage();
+
+    await statusPanel();
+    expect(screen.queryByLabelText('Monthly usage')).not.toBeInTheDocument();
+    expect(mockedApi.mock.calls.some(([path]) => String(path).endsWith('/usage'))).toBe(false);
+  });
+
+  it('shows usage read only on an archived plan', async () => {
+    mockPage(product([usagePlan({ status: 'ARCHIVED', effective_status: 'ARCHIVED' })]), [entry]);
+    renderPage();
+
+    const panel = within(await screen.findByLabelText('Monthly usage'));
+    expect(await panel.findByText('November 2026')).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: 'Save month' })).not.toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: /remove/i })).not.toBeInTheDocument();
+  });
+
+  it('opens the plan named in the link, so Record usage lands on the right plan', async () => {
+    mockPage(
+      product([
+        subscription({ id: 11, plan_name: 'Seats' }),
+        usagePlan({ id: 12, plan_name: 'API' }),
+      ]),
+      [{ ...entry, subscription_id: 12 }],
+    );
+    renderPage('/software/5?subscription=12');
+
+    expect(await screen.findByRole('tab', { name: 'API' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Seats' })).toHaveAttribute('aria-selected', 'false');
+    expect(await screen.findByLabelText('Monthly usage')).toBeInTheDocument();
+    expect(mockedApi).toHaveBeenCalledWith('/api/software/subscriptions/12/usage');
+  });
+
+  it('falls back to the first live plan when the linked plan is not on this product', async () => {
+    mockPage(product([subscription({ id: 11, plan_name: 'Seats' }), usagePlan({ id: 12, plan_name: 'API' })]));
+    renderPage('/software/5?subscription=999');
+
+    expect(await screen.findByRole('tab', { name: 'Seats' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByLabelText('Monthly usage')).not.toBeInTheDocument();
   });
 });

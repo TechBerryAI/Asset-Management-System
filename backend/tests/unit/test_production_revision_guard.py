@@ -19,7 +19,7 @@ from app.core.database_revision import (
     release_head,
 )
 
-HEAD = "c7e4a9b2f1d8"
+HEAD = "a9d4b7e1c3f5"
 PARENT = "f2a8c6b1e4d7"
 _WRITE_WORDS = ("INSERT", "UPDATE", "DELETE", "ALTER", "CREATE", "DROP", "TRUNCATE", "GRANT")
 
@@ -218,7 +218,7 @@ def test_matching_production_revision_passes_the_guard(monkeypatch: pytest.Monke
 
     _enter_lifespan()
 
-    assert calls == ["schema", "seed", "health", "locations", "daily"]
+    assert calls == ["schema", "seed", "health", "locations", "daily", "daily"]  # health job and email job
     assert engine.connect_calls == 1
     _assert_read_only(connection)
     assert any("version_num" in sql for sql in connection.statements)

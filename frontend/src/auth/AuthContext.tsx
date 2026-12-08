@@ -10,7 +10,13 @@ import {
 import { api, login as apiLogin, logout as apiLogout, noteSignedOutForInactivity } from '../api/client';
 import { clearIdleTracking, useIdleLogout } from './idleTimeout';
 import type { ModuleKey, User } from '../types';
-import { canRead as moduleCanRead, canWrite as moduleCanWrite, isAdmin as roleIsAdmin } from './access';
+import {
+  canRead as moduleCanRead,
+  canWrite as moduleCanWrite,
+  isAdmin as roleIsAdmin,
+  isItAdmin as departmentIsItAdmin,
+  canManagePhotoRules as userCanManagePhotoRules,
+} from './access';
 
 interface AuthContextValue {
   user: User | null;
@@ -19,6 +25,8 @@ interface AuthContextValue {
   logout: () => void;
   refresh: (opts?: { silent?: boolean }) => Promise<void>;
   isAdmin: boolean;
+  isItAdmin: boolean;
+  canManagePhotoRules: boolean;
   canRead: (module: ModuleKey) => boolean;
   canWrite: (module: ModuleKey) => boolean;
 }
@@ -86,6 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       refresh,
       isAdmin: roleIsAdmin(user),
+      isItAdmin: departmentIsItAdmin(user),
+      canManagePhotoRules: userCanManagePhotoRules(user),
       canRead: (module: ModuleKey) => moduleCanRead(user, module),
       canWrite: (module: ModuleKey) => moduleCanWrite(user, module),
     }),

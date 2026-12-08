@@ -58,7 +58,7 @@ def normalize_commercial_fields(
     budget = money(budget_amount)
     for label, amount in (
         ("Unit price", unit),
-        ("Period cost", period),
+        ("Cost per billing cycle", period),
         ("Current period spend", spend),
         ("Budget amount", budget),
     ):
@@ -154,10 +154,22 @@ def monthly_recurring(
     return money(amount / Decimal(months))
 
 
-def annualized_recurring(monthly: Decimal | None) -> Decimal | None:
-    if monthly is None:
+def annualized_recurring(
+    period_cost: Decimal | None,
+    billing_cycle: str,
+    custom_cycle_months: int | None = None,
+    *,
+    license_model: str | None = None,
+) -> Decimal | None:
+    """Yearly recurring cost, worked out from the full period cost.
+
+    Multiplying the rounded monthly figure by 12 drifts: a 40,000 yearly plan is 3,333.33 a
+    month, and 12 x 3,333.33 is 39,999.96. Plans that have no monthly figure have none here.
+    """
+    if monthly_recurring(period_cost, billing_cycle, custom_cycle_months, license_model=license_model) is None:
         return None
-    return money(monthly * Decimal(12))
+    months = months_in_cycle(billing_cycle, custom_cycle_months)
+    return money(money(period_cost) * Decimal(12) / Decimal(months))
 
 
 def cost_per_seat_per_period(
@@ -257,7 +269,12 @@ def derived_costs(
     return {
         "months_in_cycle": months_in_cycle(billing_cycle, custom_cycle_months),
         "monthly_recurring": monthly,
-        "annualized_recurring": annualized_recurring(monthly),
+        "annualized_recurring": annualized_recurring(
+            period_cost,
+            billing_cycle,
+            custom_cycle_months,
+            license_model=license_model,
+        ),
         "cost_per_seat_per_period": cost_per_seat_per_period(
             unit_price, period_cost, seat_count
         ),

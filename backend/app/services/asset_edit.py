@@ -6,6 +6,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.asset import Asset, AssetSpecification
 from app.schemas.asset import AssetUpdate
+from app.services.audit_trail import set_reason
 from app.services.employees import canonical_location
 from app.services.history import append_history
 from app.services.locations import holder_place, open_assignment, people_for_assignment
@@ -28,6 +29,44 @@ ASSET_FIELDS = (
     "notes",
     "warranty_months",
 )
+
+# Worst last. Moving an asset to a later condition is "making it worse".
+CONDITION_RANK = {
+    "New": 0,
+    "Refurbished": 1,
+    "Fair": 2,
+    "Damaged": 3,
+    "Beyond Repair": 4,
+    "Obsolete": 5,
+}
+SENSITIVE_FIELDS = {
+    "purchase_cost": "purchase cost",
+    "purchase_date": "purchase date",
+    "warranty_months": "warranty",
+}
+REASON_REQUIRED = "A reason is required for this change"
+
+
+def condition_worsened(old: str | None, new: str | None) -> bool:
+    if not old or not new or old == new:
+        return False
+    return CONDITION_RANK.get(new, -1) > CONDITION_RANK.get(old, 99)
+
+
+def sensitive_changes(asset: Asset, data: dict) -> list[str]:
+    """Edits that need a reason: a recorded cost, purchase date or warranty changed,
+    or the condition made worse. Filling in a value that was empty is not sensitive."""
+    found: list[str] = []
+    for key, label in SENSITIVE_FIELDS.items():
+        if key not in data:
+            continue
+        current = getattr(asset, key)
+        if current is not None and data[key] != current:
+            found.append(label)
+    if "condition" in data and condition_worsened(asset.condition, data["condition"]):
+        found.append("condition made worse")
+    return found
+
 
 SPEC_FIELDS = (
     "processor",
@@ -63,6 +102,7 @@ def persist_asset_edit(db: Session, asset_id: int, body: AssetUpdate, performed_
 
     data = body.model_dump(exclude_unset=True)
     specs = data.pop("specifications", None)
+    reason = (data.pop("change_reason", None) or "").strip()
     if "serial_number" in data:
         serial = (data["serial_number"] or "").strip() or None
         # A stock-count asset may stay without a serial until it is known,
@@ -93,6 +133,14 @@ def persist_asset_edit(db: Session, asset_id: int, body: AssetUpdate, performed_
     holder = holder_place(people_for_assignment(open_assignment(db, asset.id)))
     if holder:
         data["location"] = holder
+
+    sensitive = sensitive_changes(asset, data)
+    if sensitive and not reason:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{REASON_REQUIRED} ({', '.join(sensitive)}).",
+        )
+    set_reason(db, reason)
 
     changed: list[str] = []
     for key in ASSET_FIELDS:
@@ -125,12 +173,16 @@ def persist_asset_edit(db: Session, asset_id: int, body: AssetUpdate, performed_
 
     if changed:
         asset.updated_at = datetime.now(timezone.utc)
+        description = "Updated " + ", ".join(dict.fromkeys(changed))
+        if reason:
+            description += f". Reason: {reason}"
         append_history(
             db,
             asset_id=asset.id,
             action="UPDATED",
-            description="Updated " + ", ".join(dict.fromkeys(changed)),
+            description=description,
             performed_by=performed_by,
+            metadata={"reason": reason} if reason else None,
         )
 
     db.flush()

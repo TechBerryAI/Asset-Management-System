@@ -296,15 +296,23 @@ export function resetPasswordWithToken(resetToken: string, newPassword: string) 
   });
 }
 
-export async function fetchAuthorizedBlob(path: string): Promise<Blob> {
+export async function fetchAuthorizedBlob(
+  path: string,
+  init?: { method?: string; json?: unknown },
+): Promise<Blob> {
   const headers = new Headers();
+  if (init?.json !== undefined) headers.set('Content-Type', 'application/json');
   const token = getToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (backgroundActivity > 0) headers.set('X-Session-Activity', 'background');
 
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, { headers });
+    res = await fetch(`${API_BASE}${path}`, {
+      headers,
+      method: init?.method,
+      body: init?.json !== undefined ? JSON.stringify(init.json) : undefined,
+    });
   } catch {
     throw new ApiError(
       'Cannot reach API. Make sure the backend is running (npm start / node start.js).',
@@ -338,8 +346,8 @@ export function triggerBlobDownload(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-export async function downloadFile(path: string, filename: string) {
-  triggerBlobDownload(await fetchAuthorizedBlob(path), filename);
+export async function downloadFile(path: string, filename: string, init?: { method?: string; json?: unknown }) {
+  triggerBlobDownload(await fetchAuthorizedBlob(path, init), filename);
 }
 
 export { API_BASE };

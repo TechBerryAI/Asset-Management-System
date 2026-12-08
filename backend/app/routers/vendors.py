@@ -70,6 +70,10 @@ def create_vendor(
         address=body.address,
         gst_number=body.gst_number,
         status=body.status,
+        repair_email=body.repair_email,
+        sales_email=body.sales_email,
+        cc_emails=body.cc_emails,
+        expected_reply_days=body.expected_reply_days,
     )
     db.add(vendor)
     db.commit()

@@ -1,0 +1,262 @@
+%PDF-1.3
+%“Œ‹ž ReportLab Generated PDF document http://www.reportlab.com
+1 0 obj
+<<
+/F1 2 0 R /F2 3 0 R
+>>
+endobj
+2 0 obj
+<<
+/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
+>>
+endobj
+3 0 obj
+<<
+/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
+>>
+endobj
+4 0 obj
+<<
+/Contents 8 0 R /MediaBox [ 0 0 595.2756 841.8898 ] /Parent 7 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+5 0 obj
+<<
+/PageMode /UseNone /Pages 7 0 R /Type /Catalog
+>>
+endobj
+6 0 obj
+<<
+/Author (Synthetic test corpus) /CreationDate (D:20000101000000+00'00') /Creator (ReportLab PDF Library - www.reportlab.com) /Keywords () /ModDate (D:20000101000000+00'00') /Producer (ReportLab PDF Library - www.reportlab.com) 
+  /Subject (unspecified) /Title (Synthetic test invoice) /Trapped /False
+>>
+endobj
+7 0 obj
+<<
+/Count 1 /Kids [ 4 0 R ] /Type /Pages
+>>
+endobj
+8 0 obj
+<<
+/Length 4928
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+.5 w
+.3 G
+n 330 150 225 168 re S
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 338 300 Tm (Items Total) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 500.462 300 Tm (1,68,900.00) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 338 286 Tm (Total Discount) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 512.972 286 Tm (8,250.00) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 338 272 Tm (Taxable Value) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 500.462 272 Tm (1,60,650.00) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 338 258 Tm (CGST \(9%\)) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 507.968 258 Tm (14,458.50) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 338 244 Tm (SGST \(9%\)) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 507.968 244 Tm (14,458.50) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 338 230 Tm (Total GST) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 507.968 230 Tm (28,917.00) Tj T* ET
+0 g
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 338 216 Tm (Total Amount Payable) Tj T* ET
+0 g
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 500.462 216 Tm (1,89,567.00) Tj T* ET
+0 g
+BT /F2 9 Tf 10.8 TL ET
+BT 1 0 0 1 40 300 Tm (Payment details) Tj T* ET
+0 g
+BT /F1 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 40 289 Tm (Account name: Valdora Test Systems LLP) Tj T* ET
+0 g
+BT /F1 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 40 278 Tm (Bank: Sample Test Bank, Specimen Branch) Tj T* ET
+0 g
+BT /F1 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 40 267 Tm (A/c No: 000000000000 \(placeholder\)) Tj T* ET
+0 g
+BT /F1 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 40 256 Tm (IFSC: TEST0000001 \(placeholder\)) Tj T* ET
+0 g
+BT /F1 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 40 240 Tm (Terms: Net 15 days) Tj T* ET
+.5 w
+.3 G
+n 40 586 515 16 re S
+0 g
+BT /F2 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 62 590 Tm (Description) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 62 572 Tm (Lenovo ThinkPad E14 Gen 5 Laptop, AMD Ryzen 5 7530U,) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 62 561 Tm (16 GB RAM, 512 GB SSD) Tj T* ET
+0 g
+BT /F1 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 62 550 Tm (Serial No: PF3A0001, PF3A0002, PF3A0003) Tj T* ET
+0 g
+BT /F1 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 62 539 Tm (Warranty: 36 months warranty) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 62 520 Tm (Logitech K120 Wired Keyboard) Tj T* ET
+0 g
+BT /F2 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 380.8305 590 Tm (Qty) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 389.996 572 Tm (3) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 389.996 520 Tm (6) Tj T* ET
+0 g
+BT /F2 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 431.5805 590 Tm (Rate) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 409.968 572 Tm (55,000.00) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 422.478 520 Tm (650.00) Tj T* ET
+0 g
+BT /F2 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 467.048 590 Tm (Disc) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 471.995 572 Tm (5%) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 482.003 520 Tm (-) Tj T* ET
+0 g
+BT /F2 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 520.8955 590 Tm (Amount) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 505.462 572 Tm (1,56,750.00) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 517.972 520 Tm (3,900.00) Tj T* ET
+.35 g
+BT /F2 8 Tf 9.6 TL ET
+BT 1 0 0 1 330 700 Tm (BILLED TO) Tj T* ET
+0 g
+BT /F2 10 Tf 12 TL ET
+BT 1 0 0 1 330 688 Tm (Jacaranda Demo Labs Pvt Ltd) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 330 677 Tm (5th Floor, Mock Towers) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 330 666 Tm (Bengaluru, Karnataka 560002) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 330 655 Tm (GSTIN: 29TESTC9003H1Z8) Tj T* ET
+.5 w
+.3 G
+n 40 640 150 160 re S
+0 g
+BT /F2 8.5 Tf 10.2 TL ET
+BT 1 0 0 1 48 786 Tm (INVOICE DETAILS) Tj T* ET
+.35 g
+BT /F1 7.5 Tf 9 TL ET
+BT 1 0 0 1 48 770 Tm (Invoice #) Tj T* ET
+0 g
+BT /F2 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 48 759 Tm (VTS-26-00317) Tj T* ET
+.35 g
+BT /F1 7.5 Tf 9 TL ET
+BT 1 0 0 1 48 742 Tm (Date) Tj T* ET
+0 g
+BT /F2 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 48 731 Tm (05-Nov-2026) Tj T* ET
+.35 g
+BT /F1 7.5 Tf 9 TL ET
+BT 1 0 0 1 48 714 Tm (Due Date) Tj T* ET
+0 g
+BT /F2 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 48 703 Tm (20-Nov-2026) Tj T* ET
+.35 g
+BT /F1 7.5 Tf 9 TL ET
+BT 1 0 0 1 48 686 Tm (Purchase Order No.) Tj T* ET
+0 g
+BT /F2 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 48 675 Tm (4500012345) Tj T* ET
+0 g
+BT /F2 14 Tf 16.8 TL ET
+BT 1 0 0 1 379.16 800 Tm (Valdora Test Systems LLP) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 454.461 786 Tm (Plot 12, Demo Tech Park) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 435.426 775 Tm (Bengaluru, Karnataka 560001) Tj T* ET
+0 g
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 441.951 764 Tm (GSTIN: 29TESTV2002B1Z2) Tj T* ET
+0 g
+BT /F1 8 Tf 9.6 TL ET
+BT 1 0 0 1 372.48 753 Tm (accounts@valdora-test.invalid  |  +91 80 5550 0202) Tj T* ET
+0 g
+BT /F1 7.5 Tf 9 TL ET
+BT 1 0 0 1 40 40 Tm (This is a computer generated invoice and does not require a signature.) Tj T* ET
+.45 g
+BT /F1 7 Tf 8.4 TL ET
+BT 1 0 0 1 40 29 Tm (SYNTHETIC TEST DOCUMENT - fictional parties and placeholder identifiers - not a real bill) Tj T* ET
+ 
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000073 00000 n 
+0000000114 00000 n 
+0000000221 00000 n 
+0000000333 00000 n 
+0000000536 00000 n 
+0000000604 00000 n 
+0000000926 00000 n 
+0000000985 00000 n 
+trailer
+<<
+/ID 
+[<f78628be614fefd9f6aac670be919dab><f78628be614fefd9f6aac670be919dab>]
+% ReportLab generated PDF document -- digest (http://www.reportlab.com)
+
+/Info 6 0 R
+/Root 5 0 R
+/Size 9
+>>
+startxref
+5964
+%%EOF

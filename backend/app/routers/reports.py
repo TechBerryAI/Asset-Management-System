@@ -1,6 +1,7 @@
 import csv
 import io
 import re
+from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 from xml.sax.saxutils import escape
@@ -83,6 +84,78 @@ def _filter_period(query, column, period: str):
     return query.filter(column.isnot(None), column >= start)
 
 
+@dataclass(frozen=True)
+class ReportView:
+    """The same type, status, and search the reports screen is showing."""
+
+    asset_type: str = ""
+    status: str = ""
+    q: str = ""
+
+    @property
+    def note(self) -> str:
+        parts: list[str] = []
+        type_name = self.asset_type.strip()
+        status_name = self.status.strip()
+        term = self.q.strip()
+        if type_name:
+            parts.append(type_name)
+        if status_name:
+            parts.append(status_name.replace("_", " "))
+        if term:
+            parts.append(f'matching "{term}"')
+        return ", ".join(parts)
+
+
+def report_view(
+    asset_type: str = Query(""),
+    status: str = Query(""),
+    q: str = Query(""),
+) -> ReportView:
+    return ReportView(asset_type=asset_type or "", status=status or "", q=q or "")
+
+
+def _row_search_values(row: dict) -> list[str]:
+    values: list[str] = []
+    for key, value in row.items():
+        if key == "spec_details":
+            if isinstance(value, dict):
+                values.extend(str(item) for item in value.values() if item is not None)
+            continue
+        if isinstance(value, str):
+            values.append(value)
+    return values
+
+
+def _matches_search(term: str, values: list[str]) -> bool:
+    needle = term.strip().lower()
+    if not needle:
+        return True
+    for value in values:
+        raw = value.lower()
+        if needle in raw or needle in raw.replace("_", " "):
+            return True
+    return False
+
+
+def _apply_view_filters(rows: list[dict], view: ReportView) -> list[dict]:
+    """Keep the rows that match the on-screen filters. An empty filter keeps every row."""
+    type_name = view.asset_type.strip().casefold()
+    status_value = view.status.strip()
+    if not type_name and not status_value and not view.q.strip():
+        return rows
+    matched: list[dict] = []
+    for row in rows:
+        if type_name and str(row.get("asset_type") or "").strip().casefold() != type_name:
+            continue
+        if status_value and str(row.get("status") or "").strip() != status_value:
+            continue
+        if not _matches_search(view.q, _row_search_values(row)):
+            continue
+        matched.append(row)
+    return matched
+
+
 def _open_assignments(db: Session, asset_ids: list[int]) -> dict[int, AssetAssignment]:
     if not asset_ids:
         return {}
@@ -102,11 +175,13 @@ def _asset_event_date():
     return func.coalesce(Asset.purchase_date, cast(Asset.created_at, Date))
 
 
-def _report_title(base: str, period: str, when: str | None = None) -> str:
+def _report_title(base: str, period: str, when: str | None = None, note: str = "") -> str:
     period = _normalize_period(period)
     title = base if period == "all" else f"{base} ({PERIOD_LABELS[period]})"
     if period != "all" and when:
         title += f", by {when}"
+    if note:
+        title = f"{title} — {note}"
     return title
 
 
@@ -328,7 +403,8 @@ def _typed_cell(value: str, is_date: bool, is_number: bool) -> Any:
 def _xlsx_bytes(title: str, headers: list[str], rows: list[list[Any]]) -> bytes:
     wb = Workbook()
     ws = wb.active
-    ws.title = title[:31] or "Report"
+    sheet_title = re.sub(r"\s+", " ", re.sub(r"[\[\]:*?/\\]", " ", title)).strip()
+    ws.title = sheet_title[:31].strip() or "Report"
     ws.append(headers)
 
     date_cols = {i for i, h in enumerate(headers) if _is_date_header(h)}
@@ -512,6 +588,7 @@ def _export(
 def complete_asset_report(
     format: str = Query("json"),
     period: str = Query("all"),
+    view: ReportView = Depends(report_view),
     db: Session = Depends(get_db),
     _: User = Depends(require_read("reports")),
 ):
@@ -556,6 +633,7 @@ def complete_asset_report(
                 a,
             )
         )
+    rows_data = _apply_view_filters(rows_data, view)
     include_health = any(r["health"] for r in rows_data)
     headers = [
         "Asset ID",
@@ -599,7 +677,7 @@ def complete_asset_report(
     exported = _export(
         format,
         _stem("complete_assets", period),
-        _report_title("Complete Asset Report", period, "purchase or registration date"),
+        _report_title("Complete Asset Report", period, "purchase or registration date", view.note),
         headers,
         table_rows,
     )
@@ -612,6 +690,7 @@ def complete_asset_report(
 def employee_asset_report(
     format: str = Query("json"),
     period: str = Query("all"),
+    view: ReportView = Depends(report_view),
     db: Session = Depends(get_db),
     _: User = Depends(require_read("reports")),
 ):
@@ -673,6 +752,7 @@ def employee_asset_report(
                 )
             )
     rows_data.sort(key=lambda r: (r["employee_name"], r["asset_code"]))
+    rows_data = _apply_view_filters(rows_data, view)
     headers = [
         "Employee Code",
         "Employee Name",
@@ -705,7 +785,7 @@ def employee_asset_report(
     exported = _export(
         format,
         _stem("employee_assets", period),
-        _report_title("Employee Asset Report", period, "assignment date, still open"),
+        _report_title("Employee Asset Report", period, "assignment date, still open", view.note),
         headers,
         table_rows,
     )
@@ -718,6 +798,7 @@ def employee_asset_report(
 def team_asset_report(
     format: str = Query("json"),
     period: str = Query("all"),
+    view: ReportView = Depends(report_view),
     db: Session = Depends(get_db),
     _: User = Depends(require_read("reports")),
 ):
@@ -763,6 +844,7 @@ def team_asset_report(
             )
         )
     rows_data.sort(key=lambda r: (r["team"], r["asset_code"]))
+    rows_data = _apply_view_filters(rows_data, view)
     headers = [
         "Team",
         "Asset ID",
@@ -793,7 +875,7 @@ def team_asset_report(
     exported = _export(
         format,
         _stem("team_assets", period),
-        _report_title("Team Asset Report", period, "assignment date, still open"),
+        _report_title("Team Asset Report", period, "assignment date, still open", view.note),
         headers,
         table_rows,
     )
@@ -806,6 +888,7 @@ def team_asset_report(
 def vendor_asset_report(
     format: str = Query("json"),
     period: str = Query("all"),
+    view: ReportView = Depends(report_view),
     db: Session = Depends(get_db),
     _: User = Depends(require_read("reports")),
 ):
@@ -840,6 +923,7 @@ def vendor_asset_report(
         )
         for a in assets
     ]
+    rows_data = _apply_view_filters(rows_data, view)
     headers = ["Vendor", "Asset ID", "Asset Type", "Location", "Purchase Date", "Purchase Cost"]
     table_rows = [
         [
@@ -855,7 +939,7 @@ def vendor_asset_report(
     exported = _export(
         format,
         _stem("vendor_assets", period),
-        _report_title("Vendor Asset Report", period, "purchase or registration date"),
+        _report_title("Vendor Asset Report", period, "purchase or registration date", view.note),
         headers,
         table_rows,
     )
@@ -868,6 +952,7 @@ def vendor_asset_report(
 def repair_report(
     format: str = Query("json"),
     period: str = Query("all"),
+    view: ReportView = Depends(report_view),
     db: Session = Depends(get_db),
     _: User = Depends(require_read("reports")),
 ):
@@ -896,6 +981,7 @@ def repair_report(
                 "status": r.status,
             }
         )
+    rows_data = _apply_view_filters(rows_data, view)
     headers = ["Asset", "Location", "Employee", "Problem", "Repair Date", "Repair Cost", "Status"]
     table_rows = [
         [
@@ -912,7 +998,7 @@ def repair_report(
     exported = _export(
         format,
         _stem("repairs", period),
-        _report_title("Repair Report", period, "repair date"),
+        _report_title("Repair Report", period, "repair date", view.note),
         headers,
         table_rows,
     )
@@ -925,6 +1011,7 @@ def repair_report(
 def dumped_report(
     format: str = Query("json"),
     period: str = Query("all"),
+    view: ReportView = Depends(report_view),
     db: Session = Depends(get_db),
     _: User = Depends(require_read("reports")),
 ):
@@ -957,6 +1044,7 @@ def dumped_report(
                 a,
             )
         )
+    rows_data = _apply_view_filters(rows_data, view)
     headers = [
         "Asset",
         "Type",
@@ -987,7 +1075,7 @@ def dumped_report(
     exported = _export(
         format,
         _stem("dumped_assets", period),
-        _report_title("Dumped Asset Report", period, "dump date"),
+        _report_title("Dumped Asset Report", period, "dump date", view.note),
         headers,
         table_rows,
     )

@@ -11,6 +11,7 @@ import { matchesSearch } from '../search';
 import { useSilentRefresh } from '../refresh/useSilentRefresh';
 import type { Vendor } from '../types';
 import { useNotice } from '../notice/NoticeContext';
+import { PurchaseEmailDialog } from '../components/VendorEmail';
 
 const emptyForm = {
   name: '',
@@ -20,6 +21,10 @@ const emptyForm = {
   address: '',
   gst_number: '',
   status: 'Active',
+  repair_email: '',
+  sales_email: '',
+  cc_emails: '',
+  expected_reply_days: '',
 };
 
 function toForm(vendor: Vendor) {
@@ -31,6 +36,10 @@ function toForm(vendor: Vendor) {
     address: vendor.address || '',
     gst_number: vendor.gst_number || '',
     status: vendor.status,
+    repair_email: vendor.repair_email || '',
+    sales_email: vendor.sales_email || '',
+    cc_emails: vendor.cc_emails || '',
+    expected_reply_days: vendor.expected_reply_days != null ? String(vendor.expected_reply_days) : '',
   };
 }
 
@@ -49,6 +58,7 @@ export default function Vendors() {
     { type: 'delete-active' | 'delete-supplied'; vendor: Vendor } | null
   >(null);
   const [deleting, setDeleting] = useState(false);
+  const [composing, setComposing] = useState(false);
 
   async function load() {
     setItems(await api<Vendor[]>('/api/vendors'));
@@ -105,6 +115,10 @@ export default function Vendors() {
     const payload = {
       ...form,
       email: form.email || null,
+      repair_email: form.repair_email.trim() || null,
+      sales_email: form.sales_email.trim() || null,
+      cc_emails: form.cc_emails.trim() || null,
+      expected_reply_days: form.expected_reply_days ? Number(form.expected_reply_days) : null,
     };
     const label = form.name.trim();
     const wasEditing = Boolean(editingId);
@@ -169,12 +183,18 @@ export default function Vendors() {
         subtitle="Where assets came from"
         actions={
           canEdit ? (
-            <button type="button" className="btn primary" onClick={startCreate}>
-              {showForm && editingId === null ? 'Cancel' : 'Add vendor'}
-            </button>
+            <>
+              <button type="button" className="btn" onClick={() => setComposing(true)}>
+                Email vendors
+              </button>
+              <button type="button" className="btn primary" onClick={startCreate}>
+                {showForm && editingId === null ? 'Cancel' : 'Add vendor'}
+              </button>
+            </>
           ) : undefined
         }
       />
+      {composing ? <PurchaseEmailDialog vendors={items} onClose={() => setComposing(false)} /> : null}
       {error && !showForm ? <div className="alert error">{error}</div> : null}
 
       {showForm ? (
@@ -197,6 +217,9 @@ export default function Vendors() {
                   ['phone', 'Phone'],
                   ['address', 'Address'],
                   ['gst_number', 'GST number'],
+                  ['repair_email', 'Repair email'],
+                  ['sales_email', 'Sales email'],
+                  ['cc_emails', 'CC on every email (comma-separated)'],
                 ] as const
               ).map(([field, label]) => (
                 <label key={field}>
@@ -208,6 +231,17 @@ export default function Vendors() {
                   />
                 </label>
               ))}
+              <label>
+                Reply expected within (days)
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={form.expected_reply_days}
+                  placeholder="2"
+                  onChange={(e) => setForm({ ...form, expected_reply_days: e.target.value })}
+                />
+              </label>
               <label>
                 Status
                 <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>

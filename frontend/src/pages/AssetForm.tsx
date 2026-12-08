@@ -18,7 +18,9 @@ import AttachmentDropzone, {
 import PageHeader from '../components/PageHeader';
 import SearchableSelect from '../components/SearchableSelect';
 import type { AssetAttachment, AssetDetail, AssetSpec, AssetType, AttachmentKind, Vendor } from '../types';
+import { sensitiveEdits } from '../assetEdits';
 import ConfirmDialog from '../components/ConfirmDialog';
+import BillAutofill, { type BillField, type BillResult } from '../components/BillAutofill';
 import { useNotice } from '../notice/NoticeContext';
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -70,6 +72,7 @@ const SPEC_COLUMNS = new Set([
 ]);
 
 const NOT_APPLICABLE = 'Not Applicable';
+
 const ENTER_MANUALLY = '__enter_manually__';
 
 const PROCESSOR_OPTIONS = [
@@ -504,7 +507,9 @@ function SpecInput({
   field,
   specs,
   setSpecs,
+  filled = false,
 }: {
+  filled?: boolean;
   field: SpecField;
   specs: Record<string, string>;
   setSpecs: (next: Record<string, string>) => void;
@@ -515,7 +520,7 @@ function SpecInput({
 
   if (!field.options) {
     return (
-      <label>
+      <label className={filled ? 'autofilled' : undefined}>
         {field.label}
         <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={field.placeholder} />
       </label>
@@ -526,7 +531,7 @@ function SpecInput({
   const manual = forcedManual || Boolean(value && !listed);
 
   return (
-    <label>
+    <label className={filled ? 'autofilled' : undefined}>
       <span className="spec-choice-head">
         {field.label}
         {manual ? (
@@ -586,6 +591,8 @@ export default function AssetForm() {
   const editingId = id ? Number(id) : null;
   const { canRead } = useAuth();
   const { notify } = useNotice();
+  // Fields filled in from an uploaded bill are marked so they get checked.
+  const [filled, setFilled] = useState<Set<string>>(new Set());
   const [types, setTypes] = useState<AssetType[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [existing, setExisting] = useState<AssetDetail | null>(null);
@@ -617,6 +624,9 @@ export default function AssetForm() {
     condition: 'New',
   });
   const [specs, setSpecs] = useState<Record<string, string>>({});
+  // Sensitive edits (cost, purchase date, warranty, worse condition) need a reason first.
+  const [reasonPrompt, setReasonPrompt] = useState<string[] | null>(null);
+  const [changeReason, setChangeReason] = useState('');
 
   useEffect(() => {
     const requests: Promise<unknown>[] = [
@@ -690,6 +700,54 @@ export default function AssetForm() {
     setForm((current) => ({ ...current, asset_type_id: value }));
     setCustomTypeName('');
     setSpecs({});
+  }
+
+  // The form for this type as a bill can carry it: the same labels, in the form's order.
+  const billFields = useMemo<BillField[]>(() => {
+    const base: BillField[] = [
+      { key: 'brand', label: profile.brandLabel, group: 'Basic details', required: true },
+      { key: 'model', label: profile.modelLabel, group: 'Basic details', required: true },
+      { key: 'serial_number', label: profile.serialLabel, group: 'Basic details', required: true },
+      { key: 'purchase_cost', label: 'Purchase cost', group: 'Basic details', hint: 'rate before GST, per unit' },
+      { key: 'warranty_months', label: 'Warranty period', group: 'Basic details', hint: 'e.g. 3 Years' },
+    ];
+    const asFields = (group: string, list: SpecField[]): BillField[] =>
+      list.map((f) => ({ key: f.key, label: f.label, group }));
+    return [
+      ...base,
+      ...asFields(profile.heading, profile.specs),
+      ...(profile.sections ?? []).flatMap((section) => asFields(section.heading, section.fields)),
+    ];
+  }, [profile]);
+
+  // A bill was read: fill what it gave, keep everything else, and attach the bill to the asset.
+  function applyBill(file: File, result: BillResult) {
+    const { fields, specs: billSpecs } = result;
+    const next = new Set<string>();
+    setForm((current) => {
+      const merged = { ...current };
+      for (const key of ['vendor_id', 'brand', 'model', 'serial_number', 'purchase_date', 'purchase_cost'] as const) {
+        const value = fields[key];
+        if (value !== undefined && value !== null && value !== '') {
+          merged[key] = String(value);
+          next.add(key);
+        }
+      }
+      return merged;
+    });
+    const months = Number(fields.warranty_months);
+    if (months && WARRANTY_PERIODS.some((p) => p.months === months)) {
+      setWarrantyMonths(String(months));
+      next.add('warranty');
+    }
+    if (Object.keys(billSpecs).length) {
+      setSpecs((current) => ({ ...current, ...billSpecs }));
+      for (const key of Object.keys(billSpecs)) next.add(`spec:${key}`);
+    }
+    setFilled(next);
+    setPendingBills((current) =>
+      current.some((f) => f.name === file.name && f.size === file.size) ? current : [...current, file],
+    );
   }
 
   function specPayload(clearMissing: boolean) {
@@ -851,29 +909,45 @@ export default function AssetForm() {
       setError('Please select a condition');
       return;
     }
+    const payload = buildPayload();
+    if (editingId && existing) {
+      const sensitive = sensitiveEdits(existing, payload);
+      if (sensitive.length) {
+        setChangeReason('');
+        setReasonPrompt(sensitive);
+        return;
+      }
+    }
+    await persist(payload, null);
+  }
+
+  function buildPayload() {
+    return {
+      vendor_id: form.vendor_id ? Number(form.vendor_id) : null,
+      brand: form.brand.trim(),
+      model: form.model.trim(),
+      serial_number: form.serial_number.trim(),
+      purchase_date: form.purchase_date || null,
+      purchase_cost: form.purchase_cost.trim() || null,
+      received_date: form.received_date || null,
+      first_active_date: form.first_active_date || null,
+      in_service_date: form.in_service_date || null,
+      manufacturing_date: form.manufacturing_date || null,
+      location: form.location.trim() || null,
+      condition: form.condition,
+      notes: notes.trim() || null,
+      warranty_months: warrantyMonths ? Number(warrantyMonths) : null,
+      specifications: specPayload(Boolean(editingId)),
+    };
+  }
+
+  async function persist(payload: ReturnType<typeof buildPayload>, reason: string | null) {
     setSaving(true);
     try {
-      const payload = {
-        vendor_id: form.vendor_id ? Number(form.vendor_id) : null,
-        brand: form.brand.trim(),
-        model: form.model.trim(),
-        serial_number: form.serial_number.trim(),
-        purchase_date: form.purchase_date || null,
-        purchase_cost: form.purchase_cost.trim() || null,
-        received_date: form.received_date || null,
-        first_active_date: form.first_active_date || null,
-        in_service_date: form.in_service_date || null,
-        manufacturing_date: form.manufacturing_date || null,
-        location: form.location.trim() || null,
-        condition: form.condition,
-        notes: notes.trim() || null,
-        warranty_months: warrantyMonths ? Number(warrantyMonths) : null,
-        specifications: specPayload(Boolean(editingId)),
-      };
       const saved = editingId
         ? await api<AssetDetail>(`/api/assets/${editingId}`, {
             method: 'PUT',
-            body: JSON.stringify(payload),
+            body: JSON.stringify(reason ? { ...payload, change_reason: reason } : payload),
           })
         : await api<AssetDetail>('/api/assets', {
             method: 'POST',
@@ -883,6 +957,7 @@ export default function AssetForm() {
               custom_asset_type_name: isOtherType ? customTypeName.trim() : null,
             }),
           });
+      setReasonPrompt(null);
       try {
         await uploadPending(saved.id, pendingBills, 'BILL');
         await uploadPending(saved.id, pendingCards, 'WARRANTY_CARD');
@@ -903,6 +978,7 @@ export default function AssetForm() {
         setError(detail);
       }
     } catch (err) {
+      setReasonPrompt(null);
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
       setSaving(false);
@@ -935,7 +1011,7 @@ export default function AssetForm() {
         subtitle={
           editingId
             ? 'Update the details for this asset. Changes show on assignments, reports, and employee records.'
-            : 'Choose the asset type first. The form fields will match that type.'
+            : 'Choose the asset type first, then upload the bill to fill the form, or enter the details yourself.'
         }
         actions={
           <Link className="btn" to={cancelTo}>
@@ -976,7 +1052,8 @@ export default function AssetForm() {
 
         {selectedType ? (
           <>
-            <label>
+            {!editingId ? <BillAutofill assetTypeId={selectedType.id} fields={billFields} onResult={applyBill} /> : null}
+            <label className={filled.has('vendor_id') ? 'autofilled' : undefined}>
               Vendor
               <SearchableSelect
                 value={form.vendor_id}
@@ -987,7 +1064,7 @@ export default function AssetForm() {
                 onChange={(vendor_id) => setForm({ ...form, vendor_id })}
               />
             </label>
-            <label>
+            <label className={filled.has('brand') ? 'autofilled' : undefined}>
               {profile.brandLabel}
               <input
                 required
@@ -995,7 +1072,7 @@ export default function AssetForm() {
                 onChange={(e) => setForm({ ...form, brand: e.target.value })}
               />
             </label>
-            <label>
+            <label className={filled.has('model') ? 'autofilled' : undefined}>
               {profile.modelLabel}
               <input
                 required
@@ -1003,7 +1080,7 @@ export default function AssetForm() {
                 onChange={(e) => setForm({ ...form, model: e.target.value })}
               />
             </label>
-            <label>
+            <label className={filled.has('serial_number') ? 'autofilled' : undefined}>
               {profile.serialLabel}
               <input
                 // Only a stock-count asset may be saved without a serial, until it is recorded.
@@ -1013,7 +1090,7 @@ export default function AssetForm() {
                 onChange={(e) => setForm({ ...form, serial_number: e.target.value })}
               />
             </label>
-            <label>
+            <label className={filled.has('purchase_date') ? 'autofilled' : undefined}>
               Purchase date
               <DateField
                 value={form.purchase_date}
@@ -1044,7 +1121,7 @@ export default function AssetForm() {
                 onChange={(manufacturing_date) => setForm({ ...form, manufacturing_date })}
               />
             </label>
-            <label>
+            <label className={filled.has('purchase_cost') ? 'autofilled' : undefined}>
               Purchase cost
               <input
                 type="number"
@@ -1060,7 +1137,7 @@ export default function AssetForm() {
                 onChange={(received_date) => setForm({ ...form, received_date })}
               />
             </label>
-            <label>
+            <label className={filled.has('warranty') ? 'autofilled' : undefined}>
               Warranty period
               <select value={warrantyMonths} onChange={(e) => setWarrantyMonths(e.target.value)}>
                 <option value="">No warranty</option>
@@ -1122,7 +1199,7 @@ export default function AssetForm() {
               <>
                 <h3 className="full">{profile.heading}</h3>
                 {profile.specs.map((field) => (
-                  <SpecInput key={field.key} field={field} specs={specs} setSpecs={setSpecs} />
+                  <SpecInput key={field.key} field={field} specs={specs} setSpecs={setSpecs} filled={filled.has(`spec:${field.key}`)} />
                 ))}
               </>
             ) : null}
@@ -1131,7 +1208,7 @@ export default function AssetForm() {
               <div key={section.heading} className="full form-grid">
                 <h3 className="full">{section.heading}</h3>
                 {section.fields.map((field) => (
-                  <SpecInput key={field.key} field={field} specs={specs} setSpecs={setSpecs} />
+                  <SpecInput key={field.key} field={field} specs={specs} setSpecs={setSpecs} filled={filled.has(`spec:${field.key}`)} />
                 ))}
               </div>
             ))}
@@ -1192,6 +1269,33 @@ export default function AssetForm() {
             .then((blob) => triggerBlobDownload(blob, preview.name));
         }}
       />
+      {reasonPrompt ? (
+        <ConfirmDialog
+          title="Reason for this change"
+          tone="primary"
+          confirmLabel="Save with reason"
+          busyLabel="Saving…"
+          busy={saving}
+          confirmDisabled={!changeReason.trim()}
+          onConfirm={() => void persist(buildPayload(), changeReason.trim())}
+          onCancel={() => setReasonPrompt(null)}
+        >
+          <p>
+            This edit changes the <strong>{reasonPrompt.join(', ')}</strong>. The reason is kept in the
+            asset's audit trail with the old and new values.
+          </p>
+          <label>
+            Reason
+            <textarea
+              rows={3}
+              value={changeReason}
+              onChange={(e) => setChangeReason(e.target.value)}
+              placeholder="For example: corrected from the vendor invoice"
+              autoFocus
+            />
+          </label>
+        </ConfirmDialog>
+      ) : null}
       {pendingRemoval ? (
         <ConfirmDialog
           title="Remove file"

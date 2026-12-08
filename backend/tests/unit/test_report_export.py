@@ -8,6 +8,8 @@ from openpyxl import load_workbook
 
 from app.routers.reports import (
     HEADER_TEXT,
+    ReportView,
+    _apply_view_filters,
     _generation_cell,
     _pdf_bytes,
     _pdf_col_widths,
@@ -155,6 +157,46 @@ def test_xlsx_never_turns_typed_text_into_a_formula():
     assert row[0].value == '=HYPERLINK("http://evil.example","Click")'
     assert row[0].data_type == "s"
     assert row[1].value == 1500
+
+
+@pytest.mark.unit
+def test_view_filters_keep_only_the_chosen_type_status_and_search():
+    rows = [
+        {
+            "asset_code": "AST-LAP-00001",
+            "asset_type": "Laptop",
+            "brand": "Dell",
+            "status": "AVAILABLE",
+            "spec_details": {"processor": "Intel Core i5"},
+        },
+        {
+            "asset_code": "AST-LAP-00002",
+            "asset_type": "Laptop",
+            "brand": "HP",
+            "status": "UNDER_REPAIR",
+            "spec_details": {"processor": "Intel Core i3"},
+        },
+        {
+            "asset_code": "AST-MON-00001",
+            "asset_type": "Monitor",
+            "brand": "Dell",
+            "status": "AVAILABLE",
+            "spec_details": {},
+        },
+    ]
+    chosen = _apply_view_filters(
+        rows,
+        ReportView(asset_type="laptop", status="AVAILABLE", q="core i5"),
+    )
+    assert [row["asset_code"] for row in chosen] == ["AST-LAP-00001"]
+    assert _apply_view_filters(rows, ReportView()) == rows
+    assert _apply_view_filters(rows, ReportView(q="under repair"))[0]["asset_code"] == "AST-LAP-00002"
+
+
+@pytest.mark.unit
+def test_xlsx_sheet_name_drops_characters_excel_rejects():
+    data = _xlsx_bytes('Complete Asset Report — Laptop: "i5" / AVAILABLE', ["Asset ID"], [["AST-1"]])
+    assert load_workbook(BytesIO(data)).active.title == "Complete Asset Report — Laptop"
 
 
 @pytest.mark.unit

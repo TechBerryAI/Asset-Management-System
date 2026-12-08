@@ -41,9 +41,11 @@ from app.services.asset_health import (
 from app.services.asset_usage import assets_in_use, delete_unused_asset
 from app.services.assignment_support import holder_code, holder_name, member_outs
 from app.services.attachments import delete_attachment, load_attachment, save_attachment
+from app.services.audit_trail import log_event
 from app.services.employees import canonical_location
 from app.services.codes import next_asset_code, resolve_or_create_asset_type
 from app.services.history import append_history
+from app.services.invoice_import import source_invoice
 from app.services.labels import format_asset_type_name, is_other_asset_type
 from app.services.repairs import summarize_repairs
 from app.services.vendors import require_purchasable_vendor
@@ -520,6 +522,7 @@ def get_asset(
         specifications=AssetSpecOut.model_validate(asset.specification) if asset.specification else None,
         current_assignment=current,
         attachments=[AttachmentOut.model_validate(row) for row in asset.attachments],
+        source_invoice=source_invoice(db, asset.id),
         history=history,
     )
 
@@ -591,17 +594,21 @@ def update_asset(
 
 
 ASSET_HAS_HISTORY = (
-    "This asset has been used (assigned, repaired, lost or dumped), so its history is kept. "
-    "Use Dump to retire it."
+    "This asset has been used or other records refer to it (an assignment, repair, condition check, "
+    "invoice, approval request or ticket), so its history is kept. Use Dump to retire it."
 )
 
 
 @router.delete("/{asset_id}", status_code=204)
 def delete_asset(
     asset_id: int,
+    reason: str | None = Query(default=None, max_length=1000),
     db: Session = Depends(get_db),
-    _: User = Depends(require_write("assets")),
+    current_user: User = Depends(require_write("assets")),
 ):
+    reason = (reason or "").strip()
+    if not reason:
+        raise HTTPException(status_code=400, detail="A reason is required to delete an asset.")
     # Locked so the asset cannot be assigned or repaired while it is being deleted.
     asset = db.query(Asset).filter(Asset.id == asset_id).with_for_update().first()
     if not asset:
@@ -612,5 +619,15 @@ def delete_asset(
     if asset.id in assets_in_use(db, [asset]):
         raise HTTPException(status_code=400, detail=ASSET_HAS_HISTORY)
 
+    log_event(
+        db,
+        "DELETED",
+        entity_type="asset",
+        entity_id=asset.id,
+        asset_id=asset.id,
+        summary=f"Deleted {asset.asset_code} ({asset.brand} {asset.model}), added by mistake",
+        reason=reason,
+        performed_by=current_user.full_name,
+    )
     delete_unused_asset(db, asset)
     db.commit()

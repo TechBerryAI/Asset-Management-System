@@ -27,8 +27,10 @@ from app.schemas.software import (
     SubscriptionOut,
     SubscriptionUpdate,
 )
+from app.schemas.software_usage import UsageEntryIn, UsageEntryOut
 from app.services import software as service
 from app.services import software_allocations as allocations
+from app.services import software_usage as usage
 
 router = APIRouter(prefix="/api/software", tags=["software"])
 
@@ -260,6 +262,38 @@ def update_subscription(
 ):
     sub = service.update_subscription(db, subscription_id, body, current_user.full_name)
     return _subscription_response(db, sub)
+
+
+@router.get("/subscriptions/{subscription_id}/usage", response_model=list[UsageEntryOut])
+def list_subscription_usage(
+    subscription_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_read("software")),
+):
+    return usage.list_usage(db, subscription_id)
+
+
+@router.put("/subscriptions/{subscription_id}/usage/{month}", response_model=UsageEntryOut)
+def record_subscription_usage(
+    subscription_id: int,
+    month: str,
+    body: UsageEntryIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_write("software")),
+):
+    """Record or correct what a usage-based plan was billed in one month (YYYY-MM)."""
+    return usage.record_usage(db, subscription_id, month, body, current_user.full_name)
+
+
+@router.delete("/subscriptions/{subscription_id}/usage/{month}", status_code=204)
+def remove_subscription_usage(
+    subscription_id: int,
+    month: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_write("software")),
+):
+    usage.remove_usage(db, subscription_id, month, current_user.full_name)
+    return Response(status_code=204)
 
 
 @router.post("/subscriptions/{subscription_id}/archive", response_model=SubscriptionOut)

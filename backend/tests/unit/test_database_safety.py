@@ -54,6 +54,13 @@ def test_lifespan_skips_schema_seed_and_maintenance_for_the_company_database(mon
         calls.append("daily")
 
     monkeypatch.setattr(main, "run_daily_health_sync", _daily)
+
+    async def _emails(_session_factory):
+        calls.append("emails")
+
+    # The email job sends queued vendor emails and reminders; it must never run
+    # from a development PC pointed at the company database.
+    monkeypatch.setattr(main, "run_email_jobs", _emails)
     monkeypatch.setattr(main, "allows_automatic_maintenance", lambda *_args: False)
 
     async def _start() -> None:
@@ -106,7 +113,7 @@ def test_lifespan_still_maintains_a_local_database(monkeypatch):
             pass
 
     asyncio.run(_start())
-    assert calls == ["schema", "seed", "health", "locations", "daily"]
+    assert calls == ["schema", "seed", "health", "locations", "daily", "daily"]  # health job and email job
 
 
 @pytest.mark.unit
