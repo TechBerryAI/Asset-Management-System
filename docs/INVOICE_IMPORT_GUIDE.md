@@ -132,4 +132,19 @@ Tests: `backend/tests/unit/test_invoice_fields.py` and `test_invoice_checks.py` 
 - Accuracy has been measured only on the synthetic invoices above. Collect about 20 real invoices from the main vendors and measure field accuracy before go-live (plan target, for example 90%). Real layouts will differ; new label wordings are added to the rule-based reader.
 - OCR can misread a digit on a poor scan. The reader flags it (low score, tax arithmetic, missing fields) but cannot know the true value; a person must check against the PDF.
 - Multi-page tables, invoices with serials in a separate Excel attachment, and scanned invoices that cannot be read at all need manual entry.
+
+## Status and future enhancements
+
+Task 6 was approved as **completed in development** on 7 December 2026. The validation rules in *Checks* are final: the extra proposals (due date against invoice date, zero or missing totals, vendor GSTIN comparison, active asset type at approval, blocking on arithmetic mismatches with an IT Admin override and its audit workflow) were declined and are not built.
+
+Recorded as future enhancements only, none approved:
+
+| Ref | Enhancement |
+|---|---|
+| C1 | Show invoice number, PO and quantity on the single-asset Add asset form |
+| C2 | Fill nothing from a line of another recognised kind when no line matches the chosen type |
+| C3 | Record the unit cost net of discount |
+| C4 | Currency note on the single-asset bill autofill (for example a USD bill) |
+| C5 | Better brand and model reading, more product kinds (printer, switch, webcam), more vendor layouts, faster OCR |
+| C6 | Take serial numbers per item when the multi-unit import creates assets |
 - Migration `a9d4b7e1c3f5` adds due date, CGST, SGST and IGST to `invoice_imports`; it must be applied to a database before this version runs against it.
