@@ -15,9 +15,9 @@ function IconMenu() {
 }
 
 export default function Layout() {
-  const { logout, canRead } = useAuth();
+  const { logout, canRead, isAdmin } = useAuth();
   const navigate = useNavigate();
-  const groups = visibleNav(canRead);
+  const groups = visibleNav(canRead, isAdmin);
   // Requests waiting for this person's approval, shown beside Approvals.
   const [waiting, setWaiting] = useState(0);
   useEffect(() => {

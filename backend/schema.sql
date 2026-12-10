@@ -1622,4 +1622,106 @@ CREATE INDEX ix_invoice_imports_vendor_invoice ON invoice_imports (vendor_id, in
 CREATE INDEX ix_invoice_import_items_import_id ON invoice_import_items (import_id);
 CREATE UNIQUE INDEX uq_invoice_imports_applied ON invoice_imports (vendor_id, lower(invoice_no)) WHERE status = 'ASSETS_CREATED';
 
+-- Windows Agent device tracking (consent-based location telemetry; separate from Asset.location).
+CREATE TABLE agent_provisioning_codes (
+    id                   SERIAL PRIMARY KEY,
+    public_id            VARCHAR(36)  NOT NULL UNIQUE,
+    asset_id             INTEGER      NOT NULL REFERENCES assets (id) ON DELETE CASCADE,
+    code_hash            VARCHAR(255) NOT NULL UNIQUE,
+    code_prefix          VARCHAR(8)   NOT NULL,
+    expires_at           TIMESTAMPTZ  NOT NULL,
+    used_at              TIMESTAMPTZ  NULL,
+    revoked_at           TIMESTAMPTZ  NULL,
+    created_by_user_id   INTEGER      NULL REFERENCES users (id) ON DELETE SET NULL,
+    created_by_email     VARCHAR(255) NULL,
+    note                 VARCHAR(255) NULL,
+    created_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX ix_agent_provisioning_codes_public_id ON agent_provisioning_codes (public_id);
+CREATE INDEX ix_agent_provisioning_codes_asset_id ON agent_provisioning_codes (asset_id);
+CREATE INDEX ix_agent_provisioning_codes_expires_at ON agent_provisioning_codes (expires_at);
+CREATE INDEX ix_agent_provisioning_codes_code_prefix ON agent_provisioning_codes (code_prefix);
+
+CREATE TABLE agent_devices (
+    id                         SERIAL PRIMARY KEY,
+    server_device_id           VARCHAR(36)  NOT NULL UNIQUE,
+    client_device_id           VARCHAR(64)  NOT NULL,
+    asset_id                   INTEGER      NULL REFERENCES assets (id) ON DELETE SET NULL,
+    hostname                   VARCHAR(255) NOT NULL,
+    manufacturer               VARCHAR(255) NULL,
+    model                      VARCHAR(255) NULL,
+    reported_serial            VARCHAR(100) NULL,
+    serial_matches_asset       BOOLEAN      NULL,
+    os_edition                 VARCHAR(100) NULL,
+    os_version                 VARCHAR(100) NULL,
+    os_architecture            VARCHAR(50)  NULL,
+    agent_version              VARCHAR(50)  NULL,
+    credential_hash            VARCHAR(255) NOT NULL,
+    credential_expires_at      TIMESTAMPTZ  NULL,
+    registration_status        VARCHAR(32)  NOT NULL DEFAULT 'registered',
+    enrolled_at                TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    last_seen_at               TIMESTAMPTZ  NULL,
+    last_location_at           TIMESTAMPTZ  NULL,
+    last_heartbeat_at          TIMESTAMPTZ  NULL,
+    location_status            VARCHAR(32)  NULL,
+    consent_notice_version     INTEGER      NULL,
+    pending_event_count        INTEGER      NULL,
+    last_latitude              DOUBLE PRECISION NULL,
+    last_longitude             DOUBLE PRECISION NULL,
+    last_accuracy_meters       DOUBLE PRECISION NULL,
+    last_location_source       VARCHAR(32)  NULL,
+    last_location_approximate  BOOLEAN      NULL,
+    revoked_at                 TIMESTAMPTZ  NULL,
+    disabled_at                TIMESTAMPTZ  NULL,
+    deregistered_at            TIMESTAMPTZ  NULL,
+    created_at                 TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at                 TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_agent_devices_client_device_id UNIQUE (client_device_id),
+    CONSTRAINT ck_agent_devices_registration_status CHECK (
+        registration_status IN ('registered', 'revoked', 'disabled', 'deregistered')
+    )
+);
+
+CREATE INDEX ix_agent_devices_server_device_id ON agent_devices (server_device_id);
+CREATE INDEX ix_agent_devices_asset_id ON agent_devices (asset_id);
+CREATE INDEX ix_agent_devices_last_seen_at ON agent_devices (last_seen_at);
+CREATE INDEX ix_agent_devices_registration_status ON agent_devices (registration_status);
+
+CREATE TABLE agent_device_locations (
+    id                SERIAL PRIMARY KEY,
+    device_id         INTEGER      NOT NULL REFERENCES agent_devices (id) ON DELETE CASCADE,
+    event_id          UUID         NOT NULL,
+    recorded_at       TIMESTAMPTZ  NOT NULL,
+    latitude          DOUBLE PRECISION NOT NULL,
+    longitude         DOUBLE PRECISION NOT NULL,
+    accuracy_meters   DOUBLE PRECISION NULL,
+    source            VARCHAR(32)  NOT NULL DEFAULT 'Unknown',
+    is_approximate    BOOLEAN      NOT NULL DEFAULT FALSE,
+    received_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_agent_device_locations_event_id UNIQUE (event_id),
+    CONSTRAINT ck_agent_locations_latitude CHECK (latitude >= -90 AND latitude <= 90),
+    CONSTRAINT ck_agent_locations_longitude CHECK (longitude >= -180 AND longitude <= 180)
+);
+
+CREATE INDEX ix_agent_device_locations_device_id ON agent_device_locations (device_id);
+CREATE INDEX ix_agent_device_locations_device_recorded ON agent_device_locations (device_id, recorded_at);
+
+CREATE TABLE agent_device_events (
+    id            SERIAL PRIMARY KEY,
+    device_id     INTEGER      NOT NULL REFERENCES agent_devices (id) ON DELETE CASCADE,
+    event_id      UUID         NOT NULL,
+    event_type    VARCHAR(32)  NOT NULL,
+    received_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    payload_note  TEXT         NULL,
+    CONSTRAINT uq_agent_device_events_event_id UNIQUE (event_id)
+);
+
+CREATE INDEX ix_agent_device_events_device_id ON agent_device_events (device_id);
+
+COMMENT ON TABLE agent_provisioning_codes IS 'One-time hashed provisioning codes bound to an asset.';
+COMMENT ON TABLE agent_devices IS 'Registered Windows Agent devices and last-known telemetry.';
+COMMENT ON TABLE agent_device_locations IS 'Consent-based location history; never overwrites Asset.location.';
+COMMENT ON TABLE agent_device_events IS 'Idempotency ledger for device-info and similar uploads.';
+
 COMMIT;

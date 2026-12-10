@@ -72,6 +72,24 @@ class Settings(BaseSettings):
     db_startup_retry_initial_seconds: float = 1
     db_startup_retry_max_seconds: float = 10
 
+    # Windows Agent tracking
+    agent_provisioning_code_ttl_hours: int = 48
+    agent_provisioning_code_length: int = 12
+    agent_credential_ttl_days: int = 365
+    # Off by default so heartbeats stay stable; enable only when rotation is required.
+    agent_credential_rotate_on_heartbeat: bool = False
+    agent_heartbeat_interval_minutes: int = 15
+    # Match the Windows Agent default cadence (consent + Windows permission required).
+    agent_location_interval_minutes: int = 15
+    agent_location_reporting_enabled: bool = True
+    agent_location_mode: str = "periodic"
+    agent_location_retention_days: int = 90
+    agent_location_max_age_hours: int = 72
+    agent_heartbeat_max_age_hours: int = 24
+    agent_online_within_minutes: int = 30
+    agent_stale_after_minutes: int = 120
+    agent_location_stale_after_minutes: int = 60
+
     @property
     def smtp_from_address(self) -> str:
         # SMTP_FROM must be an email address; a plain name (or nothing) falls back to the login.

@@ -1,3 +1,9 @@
+from app.models.agent import (
+    AgentDevice,
+    AgentDeviceEvent,
+    AgentDeviceLocation,
+    AgentProvisioningCode,
+)
 from app.models.approval import ApprovalRequest, ApprovalRule, ApprovalStep
 from app.models.asset import (
     Asset,
@@ -72,4 +78,8 @@ __all__ = [
     "SoftwareHistory",
     "SoftwareAttachment",
     "SoftwareUsageEntry",
+    "AgentProvisioningCode",
+    "AgentDevice",
+    "AgentDeviceLocation",
+    "AgentDeviceEvent",
 ]

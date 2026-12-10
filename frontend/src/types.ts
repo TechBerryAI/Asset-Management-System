@@ -718,6 +718,81 @@ export interface AuditPage {
   offset: number;
 }
 
+export type AgentPresence = 'online' | 'offline' | 'stale';
+
+export interface AgentPolicySnapshot {
+  location_reporting_enabled: boolean;
+  location_mode: string;
+  location_interval_minutes: number;
+  heartbeat_interval_minutes: number;
+}
+
+export interface AgentDevice {
+  server_device_id: string;
+  client_device_id: string;
+  hostname: string;
+  asset_id: number | null;
+  asset_code: string | null;
+  employee_id: number | null;
+  employee_name: string | null;
+  registration_status: string;
+  agent_version: string | null;
+  last_heartbeat_at: string | null;
+  last_seen_at: string | null;
+  last_location_at: string | null;
+  location_status: string | null;
+  last_latitude: number | null;
+  last_longitude: number | null;
+  last_accuracy_meters: number | null;
+  last_location_source: string | null;
+  last_location_approximate: boolean | null;
+  location_is_stale: boolean;
+  presence: AgentPresence;
+  serial_matches_asset: boolean | null;
+  enrolled_at: string;
+  location_health?: string | null;
+  manufacturer?: string | null;
+  model?: string | null;
+  reported_serial?: string | null;
+  os_edition?: string | null;
+  os_version?: string | null;
+  os_architecture?: string | null;
+  consent_notice_version?: number | null;
+  pending_event_count?: number | null;
+  revoked_at?: string | null;
+  disabled_at?: string | null;
+  deregistered_at?: string | null;
+  credential_expires_at?: string | null;
+  asset_type_name?: string | null;
+  asset_status?: string | null;
+  employee_code?: string | null;
+  employee_department?: string | null;
+  assignment_status?: string | null;
+  location_empty_reason?: string | null;
+  policy?: AgentPolicySnapshot | null;
+  credential_status?: string | null;
+}
+
+export interface AgentLocationPoint {
+  event_id: string;
+  latitude: number;
+  longitude: number;
+  accuracy_meters: number | null;
+  source: string;
+  is_approximate: boolean;
+  recorded_at: string;
+  received_at: string;
+  is_stale: boolean;
+}
+
+export interface AgentLocationHistoryPage {
+  items: AgentLocationPoint[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+
 export interface AiCurrencyAmount {
   currency: string;
   /** Contracted: fixed recurring plans, per month. */
@@ -1286,4 +1361,41 @@ export interface InvoiceImportRow {
   updated_at: string;
   items: InvoiceItem[];
   can_approve: boolean;
+}
+
+export interface AgentActivityEvent {
+  id: number;
+  action: string;
+  created_at: string;
+  actor_email: string | null;
+  target: string | null;
+  result: string;
+  description: string;
+  details: Record<string, unknown> | null;
+  category?: string;
+  severity?: string;
+  title?: string | null;
+}
+
+export interface AgentActivityPage {
+  items: AgentActivityEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface AgentProvisioningCode {
+  id: number;
+  public_id: string;
+  asset_id: number;
+  asset_code: string | null;
+  code?: string | null;
+  code_prefix: string;
+  expires_at: string;
+  used_at: string | null;
+  revoked_at: string | null;
+  created_by_email: string | null;
+  note: string | null;
+  created_at: string;
+  status: string;
 }
