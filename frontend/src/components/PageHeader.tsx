@@ -6,14 +6,14 @@ export default function PageHeader({
   actions,
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
     <header className="page-header">
       <div>
         <h1>{title}</h1>
-        {subtitle ? <p>{subtitle}</p> : null}
+        {subtitle ? <div className="page-subtitle">{subtitle}</div> : null}
       </div>
       {actions ? <div className="page-actions">{actions}</div> : null}
     </header>

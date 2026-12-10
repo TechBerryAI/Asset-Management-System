@@ -13,6 +13,8 @@ from app.core.database_revision import ProductionRevisionError
 from app.core.database_safety import allows_automatic_maintenance
 from app.core.db_startup import wait_for_production_revision
 from app.routers import (
+    agent_admin,
+    agent_device,
     ai_spend,
     approvals,
     assets,
@@ -32,6 +34,7 @@ from app.routers import (
 )
 from app.schema_upgrade import apply_pending_schema
 from app.seed import run_seed
+from app.services.agent_devices import AgentAuthError
 from app.services.asset_health import sync_asset_health
 from app.services.email_jobs import run_email_jobs
 from app.services.health_scheduler import run_daily_health_sync
@@ -139,6 +142,18 @@ async def database_unavailable_handler(_request: Request, _exc: OperationalError
     return JSONResponse(status_code=503, content={"detail": DB_UNAVAILABLE_DETAIL})
 
 
+@app.exception_handler(AgentAuthError)
+async def agent_auth_error_handler(_request: Request, exc: AgentAuthError):
+    headers = {}
+    if exc.http_status in (401, 403):
+        headers["WWW-Authenticate"] = "Bearer"
+    return JSONResponse(
+        status_code=exc.http_status,
+        content={"error": {"code": exc.code, "message": exc.message}},
+        headers=headers,
+    )
+
+
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(employees.router)
@@ -155,6 +170,9 @@ app.include_router(email.router)
 app.include_router(approvals.router)
 app.include_router(tickets.router)
 app.include_router(invoices.router)
+app.include_router(agent_device.router)
+app.include_router(agent_device.alias_router)
+app.include_router(agent_admin.router)
 
 
 @app.get("/api/health")

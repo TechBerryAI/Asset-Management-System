@@ -22,13 +22,13 @@ def main() -> None:
                     """
                     SELECT table_name
                     FROM information_schema.tables
-                    WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+                    WHERE table_schema = 'public' AND table_type = 'BASE TABLE '
                     ORDER BY table_name
                     """
                 )
             ).fetchall()
 
-        print("STATUS: CONNECTED")
+        print("STATUS: CONNECTED") 
         print(f"Current DB: {db}")
         print(f"Current User: {user}")
         print(f"Server: {version.split(',')[0] if version else version}")
