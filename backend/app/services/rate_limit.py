@@ -71,11 +71,21 @@ LOGIN_FAILURES_PER_CLIENT = AttemptLimiter(max_attempts=20, window_seconds=15 * 
 # Forgot-password requests (email check, code sending, code checking) per client.
 PASSWORD_RESET_PER_CLIENT = AttemptLimiter(max_attempts=20, window_seconds=15 * 60)
 
+# Windows Agent enrolment and telemetry.
+AGENT_ENROLL_PER_CLIENT = AttemptLimiter(max_attempts=20, window_seconds=15 * 60)
+AGENT_ENROLL_PER_CODE = AttemptLimiter(max_attempts=10, window_seconds=15 * 60)
+AGENT_HEARTBEAT_PER_DEVICE = AttemptLimiter(max_attempts=120, window_seconds=60 * 60)
+AGENT_LOCATION_PER_DEVICE = AttemptLimiter(max_attempts=120, window_seconds=60 * 60)
+
 ALL_LIMITERS = (
     LOGIN_FAILURES_PER_ACCOUNT_AND_CLIENT,
     LOGIN_FAILURES_PER_EMAIL,
     LOGIN_FAILURES_PER_CLIENT,
     PASSWORD_RESET_PER_CLIENT,
+    AGENT_ENROLL_PER_CLIENT,
+    AGENT_ENROLL_PER_CODE,
+    AGENT_HEARTBEAT_PER_DEVICE,
+    AGENT_LOCATION_PER_DEVICE,
 )
 
 
