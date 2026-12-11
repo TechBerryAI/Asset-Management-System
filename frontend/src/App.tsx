@@ -14,6 +14,8 @@ import TicketDetail from './pages/TicketDetail';
 import ApprovalDetail from './pages/ApprovalDetail';
 import Assets from './pages/Assets';
 import Assignments from './pages/Assignments';
+import AgentDeviceDetail from './pages/AgentDeviceDetail';
+import AgentTracking from './pages/AgentTracking';
 import Dashboard from './pages/Dashboard';
 import EmployeeDetail from './pages/EmployeeDetail';
 import Employees from './pages/Employees';
@@ -27,6 +29,7 @@ import SoftwareDetail from './pages/SoftwareDetail';
 import SoftwareForm from './pages/SoftwareForm';
 import VendorDetail from './pages/VendorDetail';
 import Vendors from './pages/Vendors';
+import { isAdmin } from './auth/access';
 import type { ModuleKey } from './types';
 
 function Protected({ children }: { children: React.ReactNode }) {
@@ -60,6 +63,12 @@ function HomeRoute() {
   const { user } = useAuth();
   if (!canRead(user, 'dashboard')) return <Navigate to={firstReadablePath(user)} replace />;
   return <Dashboard />;
+}
+
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (!isAdmin(user)) return <Navigate to={firstReadablePath(user)} replace />;
+  return children;
 }
 
 export default function App() {
@@ -260,6 +269,22 @@ export default function App() {
           {/* Everyone signed in may see requests waiting for them; the API checks each request. */}
           <Route path="approvals" element={<Approvals />} />
           <Route path="approvals/:id" element={<ApprovalDetail />} />
+          <Route
+            path="agent-tracking"
+            element={
+              <AdminRoute>
+                <AgentTracking />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="agent-tracking/:deviceId"
+            element={
+              <AdminRoute>
+                <AgentDeviceDetail />
+              </AdminRoute>
+            }
+          />
           <Route path="settings" element={<Settings />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

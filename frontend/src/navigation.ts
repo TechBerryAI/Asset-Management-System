@@ -7,6 +7,8 @@ export type NavItem = {
   end?: boolean;
   /** Shown when the person can read any of these modules. None: everyone signed in. */
   modules?: ModuleKey[];
+  /** Admin-only sidebar entries (Agent Tracking). */
+  adminOnly?: boolean;
 };
 
 export type NavGroup = { label: string | null; items: NavItem[] };
@@ -52,16 +54,23 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/approvals', label: 'Approvals' },
       { to: '/reports', label: 'Reports', modules: ['reports'] },
       { to: '/audit', label: 'Audit log', modules: ['audit'] },
+      { to: '/agent-tracking', label: 'Agent Tracking', adminOnly: true },
     ],
   },
   { label: null, items: [{ to: '/settings', label: 'Settings' }] },
 ];
 
 /** The groups and entries this person may see; empty groups are left out. */
-export function visibleNav(canRead: (module: ModuleKey) => boolean): NavGroup[] {
+export function visibleNav(
+  canRead: (module: ModuleKey) => boolean,
+  isAdmin = false,
+): NavGroup[] {
   return NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => !item.modules || item.modules.some((m) => canRead(m))),
+    items: group.items.filter((item) => {
+      if (item.adminOnly) return isAdmin;
+      return !item.modules || item.modules.some((m) => canRead(m));
+    }),
   })).filter((group) => group.items.length > 0);
 }
 

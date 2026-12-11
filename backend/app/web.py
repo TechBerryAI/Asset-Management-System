@@ -15,15 +15,18 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 # The app loads its own scripts, Google Fonts, and blob: previews of uploaded bills.
 # React sets style attributes, which needs 'unsafe-inline' for styles only.
+# MapLibre: OSM raster tiles (img) and optional OpenFreeMap vector tiles (connect).
 CONTENT_SECURITY_POLICY = "; ".join(
     (
         "default-src 'self'",
         "script-src 'self'",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com data:",
-        "img-src 'self' data: blob:",
+        "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://tiles.openfreemap.org",
         "frame-src 'self' blob:",
-        "connect-src 'self'",
+        "child-src 'self' blob:",
+        "connect-src 'self' https://tiles.openfreemap.org https://*.tile.openstreetmap.org https://tile.openstreetmap.org",
+        "worker-src 'self' blob:",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
