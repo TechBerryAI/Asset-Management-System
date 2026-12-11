@@ -18,6 +18,7 @@ def append_software_history(
     performed_by: str | None = None,
     event_date: date | None = None,
     metadata: dict[str, Any] | None = None,
+    field_changes: list[dict[str, Any]] | None = None,
 ) -> SoftwareHistory:
     entry = SoftwareHistory(
         product_id=product_id,
@@ -40,5 +41,6 @@ def append_software_history(
         summary=description,
         details=metadata,
         performed_by=performed_by,
+        field_changes=field_changes,
     )
     return entry

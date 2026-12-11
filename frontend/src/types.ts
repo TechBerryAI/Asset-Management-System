@@ -718,6 +718,13 @@ export interface AuditPage {
   offset: number;
 }
 
+export interface AssetAuditHistory {
+  items: AuditRecord[];
+  total: number;
+  limit: number;
+  truncated: boolean;
+}
+
 export interface AiCurrencyAmount {
   currency: string;
   /** Contracted: fixed recurring plans, per month. */

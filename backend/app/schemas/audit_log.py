@@ -39,6 +39,15 @@ class AuditPage(BaseModel):
     offset: int
 
 
+class AssetAuditHistory(BaseModel):
+    """One asset's audit rows, newest first, with the server cap made explicit."""
+
+    items: list[AuditRecordOut]
+    total: int
+    limit: int
+    truncated: bool
+
+
 class AuditFacets(BaseModel):
     actions: list[str]
     entity_types: list[str]

@@ -435,3 +435,129 @@ def test_a_replacement_needs_no_approval_so_it_cannot_be_raised_or_given_a_chain
     rule = {"request_type": "REPLACEMENT", "name": "Replacement", "steps": [{"label": "IT", "approver_user_ids": [ids["it_manager"]]}]}
     no_rule = client.put("/api/approvals/rules", headers=people["admin"]["headers"], json=[rule])
     assert no_rule.status_code == 400 and "needs no approval" in no_rule.json()["detail"]
+
+
+@pytest.mark.integration
+def test_procurement_audit_records_the_change_the_quotation_and_the_decision(client: TestClient, people, db: Session):
+    _rules(client, people)
+    draft = _purchase(client, people, "90000", submit=False)
+    edited = client.put(
+        f"/api/approvals/{draft['id']}",
+        headers=people["requester"]["headers"],
+        json={"title": "Laptops for the design team"},
+    )
+    assert edited.status_code == 200, edited.text
+    db.expire_all()
+    edit_row = db.query(AuditLog).filter(AuditLog.action == "APPROVAL_EDITED", AuditLog.entity_id == draft["id"]).one()
+    title = next(change for change in edit_row.changes if change["field"] == "title")
+    assert title["old"] == "Laptops for new joiners"
+    assert title["new"] == "Laptops for the design team"
+    requester = people["requester"]["user"]
+    assert edit_row.actor_user_id == requester.id
+    assert edit_row.actor_email == requester.email
+    assert edit_row.source == "web"
+
+    quoted = client.post(
+        f"/api/approvals/{draft['id']}/quotations",
+        headers=people["requester"]["headers"],
+        json={"vendor_name": "Dell", "amount": "250000"},
+    )
+    assert quoted.status_code == 201, quoted.text
+    quote_row = db.query(AuditLog).filter(AuditLog.action == "QUOTATION_RECORDED", AuditLog.entity_id == draft["id"]).one()
+    amount = next(change for change in quote_row.changes if change["field"] == "amount")
+    assert amount["old"] is None and amount["new"] == "250000"
+    assert next(change for change in quote_row.changes if change["field"] == "vendor_name")["new"] == "Dell"
+
+    submitted = client.post(f"/api/approvals/{draft['id']}/submit", headers=people["requester"]["headers"])
+    assert submitted.status_code == 200, submitted.text
+    approved = _act(client, people, "it_manager", draft["id"], comment="Approved for the team")
+    assert approved.status_code == 200, approved.text
+    approved_row = db.query(AuditLog).filter(AuditLog.action == "APPROVAL_APPROVED", AuditLog.entity_id == draft["id"]).one()
+    assert approved_row.reason == "Approved for the team"
+    assert approved_row.actor_email == people["it_manager"]["user"].email
+
+    ordered = client.post(
+        f"/api/approvals/{draft['id']}/order",
+        headers=people["requester"]["headers"],
+        json={"order_reference": "PO-100"},
+    )
+    assert ordered.status_code == 200, ordered.text
+    order_row = db.query(AuditLog).filter(AuditLog.action == "ORDER_PLACED", AuditLog.entity_id == draft["id"]).one()
+    reference = next(change for change in order_row.changes if change["field"] == "order_reference")
+    assert reference["old"] is None and reference["new"] == "PO-100"
+    assert order_row.actor_user_id == requester.id
+
+    other = _purchase(client, people, "1000")
+    rejected = _act(client, people, "it_manager", other["id"], "reject", "Not needed")
+    assert rejected.status_code == 200, rejected.text
+    reject_row = db.query(AuditLog).filter(AuditLog.action == "APPROVAL_REJECTED", AuditLog.entity_id == other["id"]).one()
+    assert reject_row.reason == "Not needed"
+
+    third = _purchase(client, people, "2000")
+    sent_back = _act(client, people, "it_manager", third["id"], "send-back", "Need a better quote")
+    assert sent_back.status_code == 200, sent_back.text
+    back = db.query(AuditLog).filter(AuditLog.action == "APPROVAL_SENT_BACK", AuditLog.entity_id == third["id"]).one()
+    assert back.reason == "Need a better quote"
+    assert back.actor_email == people["it_manager"]["user"].email
+
+
+def _selected(changes: list[dict], field: str) -> dict:
+    return next(change for change in changes if change["entity"] == "selected_quotation" and change["field"] == field)
+
+
+@pytest.mark.integration
+def test_selecting_and_clearing_a_quotation_records_the_previous_choice(client: TestClient, people, db: Session):
+    _rules(client, people)
+    draft = _purchase(client, people, "90000", submit=False)
+    first = client.post(
+        f"/api/approvals/{draft['id']}/quotations",
+        headers=people["requester"]["headers"],
+        json={"vendor_name": "Dell", "amount": "250000"},
+    )
+    assert first.status_code == 201, first.text
+    db.expire_all()
+    recorded = db.query(AuditLog).filter(AuditLog.action == "QUOTATION_RECORDED", AuditLog.entity_id == draft["id"]).one()
+    assert _selected(recorded.changes, "vendor_name")["old"] is None
+    assert _selected(recorded.changes, "vendor_name")["new"] == "Dell"
+    assert _selected(recorded.changes, "amount")["old"] is None
+    assert _selected(recorded.changes, "amount")["new"] == "250000"
+    assert _selected(recorded.changes, "currency")["new"] == "INR"
+
+    second = client.post(
+        f"/api/approvals/{draft['id']}/quotations",
+        headers=people["requester"]["headers"],
+        json={"vendor_name": "HP", "amount": "240000"},
+    )
+    assert second.status_code == 201, second.text
+    db.expire_all()
+    added = db.query(AuditLog).filter(AuditLog.action == "QUOTATION_RECORDED", AuditLog.entity_id == draft["id"]).order_by(AuditLog.id).all()
+    assert len(added) == 2
+    assert not any(change["entity"] == "selected_quotation" for change in added[1].changes)
+
+    chosen = second.json()["quotations"][-1]
+    selected = client.post(
+        f"/api/approvals/{draft['id']}/quotations/{chosen['id']}/select",
+        headers=people["requester"]["headers"],
+    )
+    assert selected.status_code == 200, selected.text
+    db.expire_all()
+    pick = db.query(AuditLog).filter(AuditLog.action == "QUOTATION_SELECTED", AuditLog.entity_id == draft["id"]).one()
+    assert _selected(pick.changes, "vendor_name")["old"] == "Dell"
+    assert _selected(pick.changes, "vendor_name")["new"] == "HP"
+    assert _selected(pick.changes, "amount")["old"] == "250000"
+    assert _selected(pick.changes, "amount")["new"] == "240000"
+    assert not any(change["field"] == "currency" and change["entity"] == "selected_quotation" for change in pick.changes)
+
+    removed = client.delete(
+        f"/api/approvals/{draft['id']}/quotations/{chosen['id']}",
+        headers=people["requester"]["headers"],
+    )
+    assert removed.status_code == 200, removed.text
+    db.expire_all()
+    cleared = db.query(AuditLog).filter(AuditLog.action == "QUOTATION_REMOVED", AuditLog.entity_id == draft["id"]).one()
+    assert _selected(cleared.changes, "vendor_name")["old"] == "HP"
+    assert _selected(cleared.changes, "vendor_name")["new"] is None
+    assert _selected(cleared.changes, "amount")["old"] == "240000"
+    assert _selected(cleared.changes, "amount")["new"] is None
+    quote_name = next(change for change in cleared.changes if change["entity"] == "quotation" and change["field"] == "vendor_name")
+    assert quote_name["old"] == "HP" and quote_name["new"] is None

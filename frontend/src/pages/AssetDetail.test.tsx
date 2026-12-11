@@ -701,4 +701,25 @@ describe('AssetDetail photo evidence on the return form', () => {
     const message = await screen.findByText('Photo evidence is handled by IT Admin users only.');
     expect(message.closest('.modal')).not.toBeNull();
   });
+
+  it('says when the audit list is only the newest records', async () => {
+    mockedApi.mockImplementation((path: string) => {
+      if (path === '/api/assets/7') return Promise.resolve(detail());
+      if (path === '/api/assets/7/history') {
+        return Promise.resolve({ items: auditRecords, total: 2500, limit: 2000, truncated: true });
+      }
+      if (path === '/api/assets/7/health') return Promise.resolve(healthyHealth());
+      if (path === '/api/employees') return Promise.resolve([]);
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+
+    renderPage();
+
+    expect(await screen.findByText('Purchased from Tech Supplies')).toBeInTheDocument();
+    expect(screen.getByText(/at most the 2,000 newest records/)).toBeInTheDocument();
+    const note = screen.getByText('Showing the latest 2,000 of 2,500 records. Older records are not in this list.');
+    expect(note).toBeInTheDocument();
+    expect(note.className).toContain('warning');
+    expect(note.className.split(/\s+/)).not.toContain('error');
+  });
 });

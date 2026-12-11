@@ -23,7 +23,7 @@ import AttachmentDropzone, {
 import PageHeader from '../components/PageHeader';
 import StatusBadge from '../components/StatusBadge';
 import { useSilentRefresh } from '../refresh/useSilentRefresh';
-import type { AssetAttachment, AssetDetail as AssetDetailType, AssetHealth as AssetHealthType, AssetSpec, AuditRecord, Employee, Inspection } from '../types';
+import type { AssetAttachment, AssetAuditHistory, AssetDetail as AssetDetailType, AssetHealth as AssetHealthType, AssetSpec, AuditRecord, Employee, Inspection } from '../types';
 import AuditTimeline from '../components/AuditTimeline';
 import {
   ConditionCheckField,
@@ -181,6 +181,7 @@ export default function AssetDetail() {
   const [savingMembers, setSavingMembers] = useState(false);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [audit, setAudit] = useState<AuditRecord[] | null>(null);
+  const [auditNote, setAuditNote] = useState('');
   const [auditError, setAuditError] = useState('');
   // Condition check taken inside the open action window (return, repair, dump).
   const [check, setCheck] = useState<ConditionDraft | null>(null);
@@ -204,9 +205,21 @@ export default function AssetDetail() {
   async function loadAudit() {
     if (!id) return;
     try {
-      setAudit(await api<AuditRecord[]>(`/api/assets/${id}/history`));
+      const payload = await api<AuditRecord[] | AssetAuditHistory>(`/api/assets/${id}/history`);
+      if (Array.isArray(payload)) {
+        setAudit(payload);
+        setAuditNote('');
+      } else {
+        setAudit(payload.items);
+        setAuditNote(
+          payload.truncated
+            ? `Showing the latest ${payload.limit.toLocaleString('en-IN')} of ${payload.total.toLocaleString('en-IN')} records. Older records are not in this list.`
+            : '',
+        );
+      }
       setAuditError('');
     } catch (err) {
+      setAuditNote('');
       setAuditError(err instanceof Error ? err.message : 'Could not load the audit trail');
     }
   }
@@ -290,6 +303,7 @@ export default function AssetDetail() {
   useEffect(() => {
     setShowAllHistory(false);
     setAudit(null);
+    setAuditNote('');
     healthRef.current = null;
     healthRequest.current += 1;
     setHealth(null);
@@ -967,8 +981,9 @@ export default function AssetDetail() {
           <>
             <p className="muted warranty-hint">
               Every change with who made it, old and new values and the reason. Times are IST. Records cannot be
-              edited or deleted.
+              edited or deleted. This list shows at most the 2,000 newest records.
             </p>
+            {auditNote ? <div className="alert warning">{auditNote}</div> : null}
             <div className={`timeline-scroll${showAllHistory && extraAudit > 0 ? ' is-expanded' : ''}`}>
               <AuditTimeline records={visibleAudit} />
             </div>

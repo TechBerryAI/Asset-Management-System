@@ -41,7 +41,7 @@ from app.services.asset_health import (
 from app.services.asset_usage import assets_in_use, delete_unused_asset
 from app.services.assignment_support import holder_code, holder_name, member_outs
 from app.services.attachments import delete_attachment, load_attachment, save_attachment
-from app.services.audit_trail import log_event
+from app.services.audit_trail import jsonable, log_event
 from app.services.employees import canonical_location
 from app.services.codes import next_asset_code, resolve_or_create_asset_type
 from app.services.history import append_history
@@ -619,6 +619,28 @@ def delete_asset(
     if asset.id in assets_in_use(db, [asset]):
         raise HTTPException(status_code=400, detail=ASSET_HAS_HISTORY)
 
+    # Bulk deletes below skip the session hook, so the child rows are snapshotted first.
+    removed: list[dict] = []
+    spec = db.query(AssetSpecification).filter(AssetSpecification.asset_id == asset.id).first()
+    if spec is not None:
+        for key in (
+            "processor", "generation", "ram", "ram_type", "storage", "storage_type", "gpu", "gpu_memory",
+            "operating_system", "screen_size", "resolution", "panel_type", "ports", "connection_type",
+            "storage_capacity", "interface", "cable_type", "length", "connector", "other_details",
+        ):
+            value = getattr(spec, key)
+            if value is not None:
+                removed.append({"entity": "specification", "id": spec.id, "field": key, "old": jsonable(value), "new": None})
+    for attachment in db.query(AssetAttachment).filter(AssetAttachment.asset_id == asset.id):
+        removed.append(
+            {
+                "entity": "attachment",
+                "id": attachment.id,
+                "field": "original_filename",
+                "old": attachment.original_filename,
+                "new": None,
+            }
+        )
     log_event(
         db,
         "DELETED",
@@ -628,6 +650,7 @@ def delete_asset(
         summary=f"Deleted {asset.asset_code} ({asset.brand} {asset.model}), added by mistake",
         reason=reason,
         performed_by=current_user.full_name,
+        field_changes=removed or None,
     )
     delete_unused_asset(db, asset)
     db.commit()

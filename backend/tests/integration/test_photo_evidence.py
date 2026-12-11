@@ -268,9 +268,9 @@ def test_7_an_override_belongs_to_the_right_asset_and_stage(client, staff, fleet
     assert row.details["asset_code"] == fleet.spare.asset_code
     # The other asset has none, and the timeline of this asset shows it.
     assert _override_rows(db, fleet.assigned.id) == []
-    spare_history = client.get(f"/api/assets/{fleet.spare.id}/history", headers=staff.it.headers).json()
+    spare_history = client.get(f"/api/assets/{fleet.spare.id}/history", headers=staff.it.headers).json()["items"]
     assert [r["action"] for r in spare_history].count("PHOTO_OVERRIDE") == 1
-    other_history = client.get(f"/api/assets/{fleet.assigned.id}/history", headers=staff.it.headers).json()
+    other_history = client.get(f"/api/assets/{fleet.assigned.id}/history", headers=staff.it.headers).json()["items"]
     assert "PHOTO_OVERRIDE" not in [r["action"] for r in other_history]
 
 

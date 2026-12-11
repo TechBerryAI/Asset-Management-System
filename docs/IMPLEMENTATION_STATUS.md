@@ -1,10 +1,10 @@
 # Implementation status — 26 November 2026
 
-Branch `Radheshyam`. **All work is uncommitted.** Production database: **migrated to `e1b5c9d3f7a2`** on 26 Nov 2026 at 16:50, after a fresh backup and a rehearsal on a restored copy (see `DATABASE_MIGRATION_GUIDE.md`). The VM still runs the old code and must be updated before its next restart. Item 2 (location tracking) is on hold as requested.
+Branch `Radheshyam`. **Git state (checked on 9 December 2026 with read-only Git commands).** *Committed:* the application code, migrations, tests and documentation for plan items 1, 3, 4, 5, 6, 8 and 9 (commits `c6ac243` of 2 Dec, `e23a3f7` and `4c1feab` of 7 Dec, `70a7f73` of 8 Dec), merged by pull requests #35 and #36 (merge commit `e3b6063`, which on that date was the tip of `Radheshyam`, `origin/Radheshyam` and `origin/production`). *Uncommitted working-tree changes:* documentation only, in `docs/MARKET_BENCHMARKING.md` (the Task 7 report refresh), `docs/IMPLEMENTATION_STATUS.md` and `docs/FINAL_PRODUCTION_READINESS.md` (the Task 7 closure notes and these corrections); no application file has uncommitted changes. Merging into the `production` Git branch is not a deployment to the production VM: this document records nothing as deployed, and the "Deployed to production" column below is unchanged. Test counts in this document are the counts recorded when each item was finished (historical, 26 Nov to 8 Dec 2026); they were not re-run for this review. Production database: **migrated to `e1b5c9d3f7a2`** on 26 Nov 2026 at 16:50, after a fresh backup and a rehearsal on a restored copy (see `DATABASE_MIGRATION_GUIDE.md`). Later records: the company database was at `d4f6a8c0e2b5` on 1 Dec 2026 (not re-read since), and three revisions are pending there, `e6b8c0d2f4a7` (Task 3), `f7a3c1e9b5d2` (Task 4) and `a9d4b7e1c3f5` (Task 6); see "Database changes". As recorded on 27 Nov 2026 the VM still ran the old code and had to be updated before its next restart; no later deployment is recorded here. Item 2 (location tracking) is on hold as requested.
 
 **27 November 2026: navigation restructure.** Features now sit inside the workflow they belong to. Invoice import is part of Assets → Add asset. AI spend is a tab of Software. Disposal requests were raised and tracked on the asset page (the request buttons were removed again on 1 December 2026: IT disposes of or replaces an asset directly). Settings is split into Approval rules, Asset policies, Email and Integrations. The sidebar has 13 entries in four groups, down from 15 flat entries. See `INFORMATION_ARCHITECTURE.md`. No database change.
 
-**27 November 2026: final QA.** An asset registered from an invoice now links back to it: the asset page's Attachments section shows "Registered from invoice …" with View, Download and Open the import. Fixed: deleting an asset that an approval request, ticket or invoice refers to caused a server error; the delete is now refused with "use Dump". Production revision `e1b5c9d3f7a2` matches the code, so no migration is needed. See `FINAL_PRODUCTION_READINESS.md` for blockers, decisions and the deployment order.
+**27 November 2026: final QA.** An asset registered from an invoice now links back to it: the asset page's Attachments section shows "Registered from invoice …" with View, Download and Open the import. Fixed: deleting an asset that an approval request, ticket or invoice refers to caused a server error; the delete is now refused with "use Dump". On 27 Nov 2026 production revision `e1b5c9d3f7a2` matched the code, so no migration was needed then (historical: later revisions are listed under "Database changes"). See `FINAL_PRODUCTION_READINESS.md` for blockers, decisions and the deployment order.
 
 **1 December 2026: approval workflow completed (plan item 9).** One rule: whoever first responds to an approval stage wins. Chains name approvers explicitly (no built-in chains, no department or Admin fallback, no amount ranges, no backups or escalation). Admins manage approvers and see the configuration history in Settings > Approval rules. There is no holiday calendar (a late request is resent). Only people in the IT Admin department place purchase orders. Late stages notify the requester, who can resend; an Admin can add an approver. Migration `d4f6a8c0e2b5` (company holidays table) is applied to the company database (now at `d4f6a8c0e2b5`) but the table is unused. Full detail, setup steps and deployment prerequisites: [`APPROVAL_WORKFLOW_GUIDE.md`](APPROVAL_WORKFLOW_GUIDE.md).
 
@@ -18,8 +18,8 @@ Branch `Radheshyam`. **All work is uncommitted.** Production database: **migrate
 | 3 Vendor emails (SMTP) | Yes | Yes (mock SMTP) | Yes (preview; nothing sent) | **No real email sent** | No |
 | 9 Approval workflow | Yes | Yes | Yes (request created, chain and due date) | n/a | No |
 | 1 TasQBerry integration | **Our side only** | Yes (mock TasQBerry) | Yes (screens) | **No — TasQBerry has no webhook/status API yet** | No |
-| 6 Invoice PDF to asset | **Completed in development (approved 7 Dec 2026)**: rule-based reader, AI provider slot off | Yes (generated PDFs; 298 focused backend, 105 frontend) | Yes (Bill Autofill, import, registration and linking on a scratch database, 7 Dec) | Not on real vendor invoices yet | No |
-| 7 Market check round 2 | Report written | n/a | n/a | Vendor sources only | n/a |
+| 6 Invoice PDF to asset | **Completed in development (approved 7 Dec 2026)**: rule-based reader, AI provider slot off | Yes (generated PDFs; at the 7 Dec 2026 approval: 298 focused backend, 105 frontend tests) | Yes (Bill Autofill, import, registration and linking on a scratch database, 7 Dec) | Not on real vendor invoices yet | No |
+| 7 Market benchmarking (research report) | **Completed in development (approved 8 Dec 2026)**: internal report, not an application module | n/a (documentation only) | n/a | Official public vendor sources only; 11 cells remain Requires verification (research limitations, not blockers) | n/a |
 | 2 Location tracking | On hold | — | — | — | — |
 
 ## Item 8 — Audit trail
@@ -31,6 +31,7 @@ Branch `Radheshyam`. **All work is uncommitted.** Production database: **migrate
 - Fixed this session: records made by the TasQBerry webhook were labelled `system`; the source is now captured when the action happens.
 - Screens: Audit log page (filters, IST times, Excel export), asset History → Audit trail. Module `audit` is read-only by design.
 - Organisation: single company today; audit rows carry user id/name/email. An `organization_id` was not added to `audit_log` (rows inherit organisation from the asset/user when SaaS tenancy is introduced).
+- 9 December 2026: invoice upload and correction, approval edits, quotations, order placement, monthly usage amounts, and the specification and file name removed with a mistaken asset now store old and new values. A background email send, retry, or final failure records the person who queued the email and that the system processed it. A signed-in send still uses the token. Who receives a failure alert is unchanged. Asset history returns at most the newest 2,000 records and says when older ones were left out. Excel export stops at 50,000 and adds a note when the filter matched more. The Audit log and the asset trail show stored details and file references, and hide secret-like detail keys. No migration. The update and delete triggers do not stop `TRUNCATE` or a database owner who turns the triggers off. Five-year retention is selected, but archive or deletion is not authorised, so nothing is purged. Account events stay in `audit_events` and are not on the Audit log. A person with Assets read and without Audit read can still open one asset's history. That access was left as it is.
 
 ### Failed email alerts (item 3, 2 December 2026)
 
@@ -64,9 +65,9 @@ The owner accepted all 13 proposals; decision 12 is option A (IT Admin and Opera
 ## Item 5 — Photo proof of condition
 
 - Shared file store (PostgreSQL today, one module to change for cloud storage): photos resized to 1600 px, thumbnails, EXIF stripped, SHA-256 checksum, verify endpoint. HEIC accepted only if `pillow-heif` is installed (it is not; users get a clear message).
-- Condition check per stage with checklist, overall condition, notes, server time and user. Required by default for returns and repair dispatch; the server refuses the action without a valid, unused check for that asset and stage.
+- Condition check per stage: photos, one overall condition, notes, server time and user. No checklist is asked for in the current code (checked 9 Dec 2026): the template returns an empty checklist and the screen shows none; the server still accepts an optional checklist answer. Required by default for returns and repair dispatch; the server refuses the action without a valid, unused check for that asset and stage.
 - Inspections and inspection photos cannot be edited or deleted (triggers).
-- Screens: condition-check dialog with phone-camera slots on Returns, Repairs and the asset page; inspection list with before/after comparison; rules panel in Settings → Asset policies.
+- Screens: condition-check upload section on Returns, Repairs and the asset page (drag photos or Choose photos, images only, up to 12 per check, 10 MB each; no camera button); the suggested captions (Front, Back, ...) only name the first photos and are not required slots; inspection list with before/after comparison; rules panel in Settings → Asset policies.
 
 ### Photo evidence is IT Admin only, with a recorded override (task 5, 2 December 2026)
 
@@ -92,6 +93,7 @@ Rewritten on 1 December 2026; the earlier built-in chains, amount ranges, depart
 
 - Tables `approval_rules`, `approval_requests`, `approval_steps`, `approval_quotations`, and the unused `company_holidays` (migrations `b6e2d8f4a7c1`, `c3e5a7b9d1f4`, `d4f6a8c0e2b5`).
 - Request types: procurement, disposal, other. A replacement needs no approval (a new item is bought with a separate Procurement request). One active chain per type; each stage names its approvers. Nothing is built in: a request cannot be sent until an Admin saves the chain (`409`, with the setting to open).
+- **Disposal approval is optional and off by default** (confirmed in code on 9 Dec 2026). The setting `require_disposal_approval` defaults to off in `DEFAULT_SETTINGS` (`services/approvals.py`), in the settings route and in `save_settings`, so IT disposes of an asset directly with Dispose asset on the asset page, with no request. An Admin can switch it on under Settings > Approval rules ("Disposing of an asset needs an approved request"). While it is on, the server (`dump_asset`, which calls `require_disposal_approval`) refuses to dump an asset that has no approved Disposal request, and dumping completes that request. The request is raised from Approvals (New request, type Disposal, choose the asset), a Disposal chain must be saved before it can be sent, and an asset can have only one pending or approved disposal request. The asset page has no Request disposal or Request replacement button (removed 1 Dec 2026; a frontend test checks it). With the setting on and a single account, nobody can approve their own request while `allow_self_approval` (off by default) stays off.
 - First response wins, per stage: every named approver can act the moment the stage opens; the first approve, reject or send back closes it and is recorded; others are told who acted (`409`). Decisions are serialised by a row lock, tested with simultaneous requests.
 - Reject needs a reason, send back needs correction instructions. A requester does not decide their own request unless an Admin allows it. Approved requests are locked. Duplicate decisions and submissions are refused.
 - Purchase flow: IT raises, collects and recommends a vendor quotation, sends for approval (Operations then Accounts for this company), IT Admin department users place the order with a PO number (email to the chosen vendor only), then completes it.
@@ -111,22 +113,43 @@ See `INVOICE_IMPORT_GUIDE.md`. Built: upload, layout-aware text extraction from 
 - **Task 6 (3 Dec 2026).** Verified with ten synthetic invoices (`backend/tests/fixtures/invoices/`, including a clean and a degraded scan through the real OCR) end to end, API and browser. New columns `due_date`, `cgst`, `sgst`, `igst` on `invoice_imports` (migration `a9d4b7e1c3f5`, **not applied to the company database**). The multi-unit upload button now shows for everyone with Invoices write access (it was hidden from people who could also add assets). Tests: `test_invoice_fields.py`, `test_invoice_checks.py`, `test_invoice_corpus.py`, `test_invoice_tax_migration.py`; frontend `InvoiceReview.test.tsx`, `InvoiceImports.test.tsx`.
 - **Asset type mapping (4 Dec 2026).** The reader's kind (`KEYBOARD`) is now resolved against the company's own asset type codes (`KEYBD`) by code, a known alternative code, or a unique name, in `invoice_asset_types.py`; accessories and sets get no kind. The single-asset bill autofill uses the same lookup. Tests: `test_invoice_asset_types.py`, and the asset type section of `test_invoice_corpus.py` (which now uses the seeded master list).
 - **Acceptance check (7 Dec 2026).** Validation rules are unchanged (the five extra proposals were declined). Three defects in the original behaviour were fixed: the warranty written under an item was not read on most multi-item digital invoices, the bill autofill used the bill's first serial number whatever line it chose, and it filled an unclassified line without saying it was a guess. Each item now carries its own warranty and serials (`invoice_lines.py`, `ExtractedLine.serials`), and the autofill adds a note when it guesses a line. Tests: `test_invoice_item_details.py` and the new corpus tests.
-- **Status: COMPLETED IN DEVELOPMENT (approved 7 Dec 2026).** Focused results at approval: backend 298 passed, frontend 105 passed, TypeScript clean, no lint errors in changed files, production build succeeded, browser check passed on a scratch database (Laptop and Keyboard Bill Autofill, an 8-unit invoice registered and linked, an unknown product picked by hand, manual corrections kept after reopening). Not committed, not deployed.
+- **Status: COMPLETED IN DEVELOPMENT (approved 7 Dec 2026).** Focused results at approval: backend 298 passed, frontend 105 passed, TypeScript clean, no lint errors in changed files, production build succeeded, browser check passed on a scratch database (Laptop and Keyboard Bill Autofill, an 8-unit invoice registered and linked, an unknown product picked by hand, manual corrections kept after reopening). Committed (migration `a9d4b7e1c3f5` in `e23a3f7`, completion note in `70a7f73`; merged by pull requests #35 and #36), not deployed.
 - **Declined, not built (7 Dec 2026):** due date against invoice date, new zero or missing total rules, vendor GSTIN comparison, an active asset type check at approval, blocking on arithmetic mismatches with an IT Admin override, and an override audit workflow. The validation rules stay as they are; mismatches remain warnings.
 - **Future enhancements (recorded only; none approved or built):** C1 show invoice number, PO and quantity on Add asset; C2 fill nothing from a line of another recognised kind; C3 record cost net of discount; C4 a currency note on the single-asset bill autofill; C5 better brand and model reading, more product kinds, more vendor layouts, faster OCR; C6 per-item serials when the multi-unit import creates assets.
 - **Dependencies:** about 20 real invoices to measure accuracy on real layouts; management decision on an AI provider (none is needed for the rule-based path); migration `a9d4b7e1c3f5` still has to be applied to the company database.
 
 ## Item 7 — Market benchmarking
 
-`MARKET_BENCHMARKING.md`: comparison with Snipe-IT, ManageEngine AssetExplorer, Freshservice and Asset Panda across 26 areas, gaps, strengths and a prioritised roadmap (2FA/SSO and QR scanning first).
+**Status: COMPLETED IN DEVELOPMENT (approved 8 Dec 2026).** Task 7 is an internal research document, not an application module. The report is maintained at [`MARKET_BENCHMARKING.md`](MARKET_BENCHMARKING.md) (round 3, research as of 8 December 2026).
+
+- **Scope.** Our application compared with Snipe-IT, ManageEngine AssetExplorer, Freshservice ITAM and Asset Panda, using official public vendor sources only (no trial accounts, no vendor contact). All 26 original comparison areas are retained, with the five opportunity groups and the prioritised roadmap.
+- **Evidence.** All 104 competitor cells (26 areas x 4 competitors) carry one of four availability labels (Fully available, Partially available, Not available, Requires verification), a source link, the check date (8 Dec 2026) and a limitation or explanation. The 50 source links were opened on 8 Dec 2026 and all returned a readable page.
+- **Research limitations (not implementation blockers).** 11 cells remain Requires verification because the official pages do not settle them: Snipe-IT (AI expense tracking, procurement, CMDB), ManageEngine (AI expense tracking, repair, AI capabilities), Freshservice (returns, notifications), Asset Panda (AI expense tracking, discovery, CMDB). Closing them would need vendor trials or contact, which are out of scope. Optional.
+- **Roadmap.** The five areas (2FA/SSO, QR labels and scanning, purchase-order enhancements, scheduled reports, public API) are **proposals only, not approved development tasks**. QR scanning may depend on Task 2 (asset location), which **remains on hold**.
+- **Visibility.** Internal company documentation. It is not published and not exposed through the application.
+- **Not part of Task 7.** No application module, API, database migration, automated test or production deployment. The report restates the development-versus-production status and the pending migrations of Tasks 3, 4 and 6 (`e6b8c0d2f4a7`, `f7a3c1e9b5d2`, `a9d4b7e1c3f5`) for reference only; it changes none of them.
 
 ## Database changes
 
-Seven additive revisions `d1a7e3c5b9f2` → `e1b5c9d3f7a2`; details in `DATABASE_MIGRATION_GUIDE.md`.
+Seven additive revisions `d1a7e3c5b9f2` → `e1b5c9d3f7a2` (applied to the company database on 26 Nov 2026); details in `DATABASE_MIGRATION_GUIDE.md`.
+
+Revisions after `e1b5c9d3f7a2`, all additive, in Alembic order (read from `backend/alembic/versions` on 9 Dec 2026: one linear chain, a single head):
+
+| Revision | Content |
+|---|---|
+| `a9c3e5f7b1d4` | departments |
+| `b7d4f6a8c2e1` | IT Admin department and designations |
+| `c3e5a7b9d1f4` | quotations and orders |
+| `d4f6a8c0e2b5` | company holidays (table unused) |
+| `e6b8c0d2f4a7` | Task 3: who sent each email, for failure alerts |
+| `f7a3c1e9b5d2` | Task 4: monthly usage of usage-based software plans |
+| `a9d4b7e1c3f5` | Task 6: invoice due date and CGST, SGST, IGST columns (**current Alembic head**) |
+
+**Company database, as recorded (not re-read in this review):** at `d4f6a8c0e2b5` (recorded 1 Dec 2026 and repeated on 2 and 3 Dec). `e6b8c0d2f4a7`, `f7a3c1e9b5d2` and `a9d4b7e1c3f5` are **pending: none of them is recorded as applied to the company database.** They are to be applied in that order with `alembic upgrade head`, after a fresh backup and before the new code starts (the startup guard checks the revision). Check `alembic current` first; do not rely on this record.
 
 ## New frontend screens
 
-Audit log; AI spend; Approvals and approval detail; Tickets and ticket detail; Invoice import and invoice review; Settings → Approval rules / Asset policies / Email / Integrations (approval rules and settings, condition-check rules, email SMTP/templates/outbox, TasQBerry integration). Additions to existing screens: asset page (audit trail view, condition checks, request disposal, reason prompts), asset form (reason for sensitive edits), Assets list (delete reason), Returns and Repairs (condition checks, email vendor, email history), Vendors (email fields, email vendors), vendor page (email history), Software form (AI category, cost owner department, onboarded date), Users (view-only presets).
+Audit log; AI spend; Approvals and approval detail; Tickets and ticket detail; Invoice import and invoice review; Settings → Approval rules / Asset policies / Email / Integrations (approval rules and settings, condition-check rules, email SMTP/templates/outbox, TasQBerry integration). Additions to existing screens: asset page (audit trail view, condition checks, reason prompts; the request-disposal button was removed on 1 Dec 2026), asset form (reason for sensitive edits), Assets list (delete reason), Returns and Repairs (condition checks, email vendor, email history), Vendors (email fields, email vendors), vendor page (email history), Software form (AI category, cost owner department, onboarded date), Users (view-only presets).
 
 ## New API endpoints (75)
 
@@ -148,13 +171,13 @@ Audit log; AI spend; Approvals and approval detail; Tickets and ticket detail; I
 
 ## Configuration
 
-`backend/.env`: `SMTP_PASSWORD` (and SMTP host/user/from), `TASQBERRY_WEBHOOK_SECRET`, `TASQBERRY_API_TOKEN`, `INVOICE_AI_PROVIDER` (`none`), `INVOICE_AI_URL`. New module permissions: `audit` (read only), `ai_spend` (read only), `approvals`, `tickets`, `invoices`. New Python dependency: `pypdf==5.1.0`.
+`backend/.env`: `SMTP_PASSWORD` (and SMTP host/user/from), `TASQBERRY_WEBHOOK_SECRET`, `TASQBERRY_API_TOKEN`, `INVOICE_AI_PROVIDER` (`none`), `INVOICE_AI_URL`. New module permissions: `audit` (read only), `ai_spend` (read only), `approvals`, `tickets`, `invoices`. New Python dependencies in `backend/requirements.txt`: `pypdf==5.1.0` (invoice text), `pypdfium2==5.15.2` and `rapidocr-onnxruntime==1.4.4` (OCR for scanned invoices). They are implemented and tested in development; installing them on the VM is part of the deployment (`FINAL_PRODUCTION_READINESS.md`, section J, step 4) and is not recorded as done.
 
 ## External dependencies and decisions still open
 
-1. Approval chains, amounts and approvers (management / Finance).
+1. Approval chains and approvers (management / Finance). Approval does not depend on the amount (decided 1 Dec 2026), so no amount limits are needed.
 2. SMTP account and sender address (IT / Admin).
-3. Checklist and photo counts per stage (IT).
+3. Photo counts per stage (IT). The checklist is no longer part of the condition check.
 4. TasQBerry webhook + status endpoint + test environment (TasQBerry team).
 5. AI provider choice for invoices and ~20 sample invoices (management, IT security, procurement).
 6. Names of Accounts and Marketing view-only users.

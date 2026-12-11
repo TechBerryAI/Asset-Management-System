@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, downloadFile } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { ChangeList } from '../components/AuditTimeline';
+import { RecordFacts } from '../components/AuditTimeline';
 import { sourceLabel } from '../auditFormat';
 import PageHeader from '../components/PageHeader';
 import { formatIstDateTime } from '../format';
@@ -102,7 +102,7 @@ export default function AuditLog() {
     <div>
       <PageHeader
         title="Audit log"
-        subtitle="Every change to assets and related records: who, what, when, old → new value and why. Records cannot be edited or deleted. Times are IST."
+        subtitle="Every change to assets and related records: who, what, when, old → new value and why. Records cannot be edited or deleted. Times are IST. Excel export includes at most the 50,000 newest records that match the filters."
         actions={
           <button type="button" className="btn" onClick={() => void exportExcel()} disabled={exporting}>
             {exporting ? 'Exporting…' : 'Export to Excel'}
@@ -245,16 +245,7 @@ export default function AuditLog() {
                     {open === r.id ? (
                       <tr className="audit-detail">
                         <td colSpan={7}>
-                          {r.changes.length ? (
-                            <ChangeList changes={r.changes} limit={200} />
-                          ) : (
-                            <p className="muted">No field-level changes recorded for this entry.</p>
-                          )}
-                          <p className="muted">
-                            {r.actor_email ? `Signed in as ${r.actor_email}. ` : ''}
-                            {r.reference_no ? `Reference ${r.reference_no}. ` : ''}
-                            Audit record #{r.id}.
-                          </p>
+                          <RecordFacts record={r} />
                         </td>
                       </tr>
                     ) : null}

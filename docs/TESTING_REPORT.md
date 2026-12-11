@@ -122,3 +122,16 @@ Browser, as other users:
 
 The API log had no server errors (5xx). The console showed only the expected 401s before sign-in. Production was read only (revision and counts), and nothing was written to it. Full report: `FINAL_PRODUCTION_READINESS.md`.
 
+## 9 December 2026 — audit trail
+
+No migration. The company database was not used. These runs used PostgreSQL on `127.0.0.1`, database `asset_tracking_test`. The process environment was pointed at that host for the test run only; `backend/.env` was not changed. This was not a full-suite run.
+
+| Suite | Result |
+|---|---|
+| `test_audit_coverage.py`, `test_audit_trail.py`, `test_invoice_import.py`, `test_approvals.py` | **58 passed, 0 failed** |
+| `test_audit_log_migration.py`, `test_audit_migration.py`, `test_email_failure_alerts.py`, `test_ai_spend_usage.py`, `test_users_api.py`, `test_photo_evidence.py`, `test_inspections.py` | **107 passed, 0 failed** |
+| `AuditLog.test.tsx` (5), `AssetDetail.test.tsx` (21) | **26 passed, 0 failed** |
+| Frontend type check and production build (`npm run build`) | Passed |
+
+`test_audit_coverage.py` checks the audit row itself: actor, source, old and new values, required reasons, a refused action writing nothing, an audit insert failure rolling the assignment back, email jobs naming the person who queued the email, the actor snapshot after the user is deactivated and deleted, the Assets-read history policy, and the history and export caps. There is no configured backend type checker. The full backend and frontend suites were not re-run.
+

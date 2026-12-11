@@ -17,6 +17,7 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.orm import Session, undefer
 
+from app.core.actor import current_actor_email
 from app.core.config import get_settings
 from app.models.email import EmailOutbox, EmailTemplate
 from app.models.files import StoredFile
@@ -472,6 +473,50 @@ def _attachments(db: Session, file_ids: list[int] | None) -> list[Attachment]:
     return out
 
 
+def _job_actor(row: EmailOutbox) -> dict[str, Any]:
+    """The person who queued an email, when a background job is the one sending it.
+
+    A signed-in request keeps the token as the actor. The job keeps source "system"
+    and records that the process, not the person, performed the send.
+    """
+    details = {
+        "initiated_by_user_id": row.created_by_user_id,
+        "initiated_by_name": row.created_by,
+        "initiated_by_email": row.created_by_email,
+        "processed_by": "system",
+    }
+    if current_actor_email():
+        return {}
+    named = row.created_by if row.created_by and row.created_by != "System" else None
+    if named or row.created_by_email or row.created_by_user_id is not None:
+        return {
+            "performed_by": named or row.created_by_email,
+            "actor_user_id": row.created_by_user_id,
+            "actor_email": row.created_by_email,
+            "details": details,
+        }
+    return {"performed_by": "System", "details": details}
+
+
+def _log_delivery(db: Session, row: EmailOutbox, action: str, summary: str, *, file_ids: list[int] | None = None) -> None:
+    scope = ("asset", row.asset_id) if row.asset_id else ("email", row.id)
+    actor = _job_actor(row)
+    details = actor.pop("details", None)
+    log_event(
+        db,
+        action,
+        entity_type="email",
+        entity_id=row.id,
+        scope=scope,
+        asset_id=row.asset_id,
+        summary=summary,
+        reference_no=row.reference_no,
+        file_ids=file_ids,
+        details=details,
+        **actor,
+    )
+
+
 def attempt(db: Session, row: EmailOutbox, config: SmtpConfig | None = None, *, sender: Callable | None = None) -> bool:
     """Try to send one queued email now. The caller commits."""
     if row.status != "QUEUED":
@@ -479,7 +524,6 @@ def attempt(db: Session, row: EmailOutbox, config: SmtpConfig | None = None, *, 
     config = config or smtp_config(db)
     sender = sender or send_message
     row.attempts += 1
-    scope = ("asset", row.asset_id) if row.asset_id else ("email", row.id)
     try:
         sender(
             config,
@@ -495,11 +539,11 @@ def attempt(db: Session, row: EmailOutbox, config: SmtpConfig | None = None, *, 
         if row.attempts >= MAX_ATTEMPTS:
             row.status = "FAILED"
             row.next_attempt_at = None
-            log_event(db, "EMAIL_FAILED", entity_type="email", entity_id=row.id, scope=scope, asset_id=row.asset_id, summary=f"Email failed after {row.attempts} attempts: {row.subject}. {row.last_error}", reference_no=row.reference_no)
+            _log_delivery(db, row, "EMAIL_FAILED", f"Email failed after {row.attempts} attempts: {row.subject}. {row.last_error}")
             _alert_failure(db, row)
         else:
             row.next_attempt_at = now_utc() + RETRY_DELAYS[min(row.attempts - 1, len(RETRY_DELAYS) - 1)]
-            log_event(db, "EMAIL_RETRY_SCHEDULED", entity_type="email", entity_id=row.id, scope=scope, asset_id=row.asset_id, summary=f"Attempt {row.attempts} failed, will retry: {row.subject}. {row.last_error}", reference_no=row.reference_no)
+            _log_delivery(db, row, "EMAIL_RETRY_SCHEDULED", f"Attempt {row.attempts} failed, will retry: {row.subject}. {row.last_error}")
         return False
     row.status = "SENT"
     row.sent_at = now_utc()
@@ -507,7 +551,7 @@ def attempt(db: Session, row: EmailOutbox, config: SmtpConfig | None = None, *, 
     row.next_attempt_at = None
     if row.expects_reply and row.kind == "ORIGINAL":
         row.next_reminder_at = row.sent_at + timedelta(days=_reply_days(db, row))
-    log_event(db, "EMAIL_SENT", entity_type="email", entity_id=row.id, scope=scope, asset_id=row.asset_id, summary=f"Email sent to {row.to_addrs}: {row.subject}", reference_no=row.reference_no, file_ids=row.attachment_file_ids)
+    _log_delivery(db, row, "EMAIL_SENT", f"Email sent to {row.to_addrs}: {row.subject}", file_ids=row.attachment_file_ids)
     return True
 
 
@@ -722,7 +766,9 @@ def process_reminders(db: Session) -> int:
             if admin:
                 subject, body = rendered(db, "ESCALATION", context)
                 queue(db, subject=subject, body=body, to=[admin], template_code="ESCALATION", kind="ESCALATION", reference_no=root.reference_no, related_type=root.related_type, related_id=root.related_id, asset_id=root.asset_id, vendor_id=root.vendor_id, parent_id=root.id, created_by="System")
-            log_event(db, "VENDOR_ESCALATED", entity_type="email", entity_id=root.id, scope=("asset", root.asset_id) if root.asset_id else ("email", root.id), asset_id=root.asset_id, summary=f"No reply from {context['vendor_name']} after {root.reminder_count} reminder(s); escalated to the IT admin", reference_no=root.reference_no)
+            actor = _job_actor(root)
+            details = actor.pop("details", None)
+            log_event(db, "VENDOR_ESCALATED", entity_type="email", entity_id=root.id, scope=("asset", root.asset_id) if root.asset_id else ("email", root.id), asset_id=root.asset_id, summary=f"No reply from {context['vendor_name']} after {root.reminder_count} reminder(s); escalated to the IT admin", reference_no=root.reference_no, details=details, **actor)
         db.commit()
         actions += 1
     return actions
