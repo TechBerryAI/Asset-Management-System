@@ -32,7 +32,7 @@
 - The company VM was last recorded as running older code ("must be updated before its next restart", 26 November 2026).
 - The company database is recorded at revision **`d4f6a8c0e2b5`** (migrated 1 December 2026; `APPROVAL_WORKFLOW_GUIDE.md`, `IMPLEMENTATION_STATUS.md`). **This was taken from those documents only and has not been independently re-verified.** The company database was not queried or touched for this refresh.
 - The code's current head revision is `a9d4b7e1c3f5`. Production startup refuses to run unless the database revision equals the head shipped with the code (`PRODUCTION_DEPLOYMENT_GUIDE.md`), so the new code cannot start in production until the migrations below are applied.
-- The work is committed on branch `Radheshyam` (recent commits `e23a3f7`, `4c1feab`, `70a7f73`; pull requests #35 and #36 appear in the history). The earlier wording "all work is uncommitted" no longer applies. Being committed or merged is not the same as being deployed.
+- Tasks 3, 4, 5, 6 and 9 are in `e3b6063` on branch `Radheshyam` (commits `e23a3f7`, `4c1feab`, `70a7f73`; pull requests #35 and #36). This report and the Task 8 audit-trail completion are in `44308fb` (11 December 2026). The earlier wording "all work is uncommitted" no longer applies. Being committed is not the same as being deployed. The local `origin/production` ref was still `e3b6063` and was not re-fetched.
 
 ### 2.2 Known pending migrations (not applied to the company database)
 
@@ -42,7 +42,7 @@
 | `f7a3c1e9b5d2` | Task 4: AI spend | Table `software_usage_entries` (monthly billed usage) | Not applied per project documentation; not re-verified |
 | `a9d4b7e1c3f5` | Task 6: invoice import | Due date, CGST, SGST and IGST on `invoice_imports` | Not applied per project documentation; not re-verified |
 
-Apply order: `d4f6a8c0e2b5` (current) → `e6b8c0d2f4a7` → `f7a3c1e9b5d2` → `a9d4b7e1c3f5` (head).
+Apply order, if `alembic current` still shows the previously recorded revision: `d4f6a8c0e2b5` (recorded 1 December 2026, not re-verified) → `e6b8c0d2f4a7` → `f7a3c1e9b5d2` → `a9d4b7e1c3f5` (code head).
 
 ### 2.3 Feature status
 

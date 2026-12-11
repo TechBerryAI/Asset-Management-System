@@ -133,5 +133,36 @@ No migration. The company database was not used. These runs used PostgreSQL on `
 | `AuditLog.test.tsx` (5), `AssetDetail.test.tsx` (21) | **26 passed, 0 failed** |
 | Frontend type check and production build (`npm run build`) | Passed |
 
-`test_audit_coverage.py` checks the audit row itself: actor, source, old and new values, required reasons, a refused action writing nothing, an audit insert failure rolling the assignment back, email jobs naming the person who queued the email, the actor snapshot after the user is deactivated and deleted, the Assets-read history policy, and the history and export caps. There is no configured backend type checker. The full backend and frontend suites were not re-run.
+`test_audit_coverage.py` checks the audit row itself: actor, source, old and new values, required reasons, a refused action writing nothing, an audit insert failure rolling the assignment back, email jobs naming the person who queued the email, the actor snapshot after the user is deactivated and deleted, the Assets-read history policy, and the history and export caps. There is no configured backend type checker. The full backend and frontend suites were not re-run on 9 December. They were re-run on 10 December; see the next section.
+
+## 10 December 2026 — full regression
+
+Task 8 was complete in development before this run. No source file was changed to obtain the final pass. No migration was created. The company database was not contacted, and `backend/.env` was not changed. The code under test is the tree later committed as `44308fb` (11 December 2026, parent `e3b6063`). This section itself is not in that commit.
+
+The pytest process used `DB_HOST=127.0.0.1` and `DB_NAME=local_scratch`. The safety guard accepts that host and refuses the database name `asset_tracking`. The test fixtures then open `asset_tracking_test` on `127.0.0.1`. Before the suite, that connection was confirmed (`current_database()` was `asset_tracking_test`, server address `127.0.0.1`).
+
+Command, from `backend`:
+
+```powershell
+$env:DB_HOST='127.0.0.1'; $env:DB_NAME='local_scratch'; python -m pytest -q --tb=line -ra
+```
+
+The first run finished in 53 min 28 s with exit code 1: **1,272 passed, 3 failed, 0 skipped, 0 errors**, and 1 warning. The three failures were `test_health_ok_when_database_is_up`, `test_unauthenticated_requests_do_not_refresh_a_session` (both `GET /api/health` returned 503), and `test_this_process_uses_a_local_database_without_read_only_mode`. Those checks open the application engine, which follows `DB_NAME`. The database `local_scratch` did not exist on this machine, so the connection failed. They do not exercise the audit-trail changes. The other 1,272 tests had already run against `asset_tracking_test`.
+
+An empty database named `local_scratch` was then created on `127.0.0.1` only. It had no public tables. The same three tests were rerun and **3 passed**. The same full command was run again.
+
+| Check | Result |
+|---|---|
+| Backend, second full run (same command) | **1,275 passed, 0 failed, 0 skipped, 0 errors** (50 min 31 s, exit code 0) |
+| Frontend (`npx vitest run`, from `frontend`) | **41 files passed, 383 tests passed, 0 failed** (58.20 s, exit code 0) |
+| Type check (`npx tsc -b --pretty false`) | Passed (exit code 0) |
+| Production build (`npm run build`, which is `tsc -b && vite build`) | Passed (exit code 0) |
+
+Warnings, none of which failed a test:
+
+- Backend, both full runs: Starlette reports that using `httpx` with `starlette.testclient` is deprecated.
+- Frontend: Vite reports that `configLoader: 'native'` does not support the current config import; jsdom reports `Not implemented: navigation to another Document` and `Not implemented: Window's scrollTo()`; npm reports an unknown `devdir` env config.
+- Production build: the main chunk is larger than 500 kB (`dist/assets/index-Dyk5Zk1C.js`, 643.93 kB).
+
+The earlier sections of this file (26 Nov, 27 Nov and 9 Dec) stay as the historical record of those days. This section is the latest complete regression.
 

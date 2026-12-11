@@ -1,29 +1,29 @@
 # Final production readiness report — 27 November 2026
 
-> **Update 9 December 2026 (documentation consistency review).** Statements below that this review found outdated are corrected or marked with their date; the rest of the report is the 27 November 2026 position and was not re-verified. Current position:
+> **Update 11 December 2026 (documentation correction).** Statements below that an earlier review found outdated stay marked with their date. This is a development-complete position. It is not a production deployment, and production is not claimed to be ready.
 >
-> - **Git:** the application code, migrations and tests are committed and merged into the `production` Git branch (pull requests #35 and #36, 8 Dec 2026; read-only Git check on 9 Dec). Only documentation edits were uncommitted. **Merged is not deployed:** no deployment to the VM is recorded, and nothing here says the release or its database changes are in production.
-> - **Migrations:** the Alembic head is `a9d4b7e1c3f5`. The company database was last recorded at `d4f6a8c0e2b5` (1 Dec 2026, not re-read). `e6b8c0d2f4a7` (Task 3), `f7a3c1e9b5d2` (Task 4) and `a9d4b7e1c3f5` (Task 6) are pending there and are applied in that order (section E; section J, step 6). None is recorded as applied.
+> - **Git (read-only check, 11 Dec 2026):** HEAD is `44308fbfe1dc22bc09f9d4c89b690ba8cd72387e` (`Expand audit coverage and protect audit output`). Its parent is `e3b6063` (pull requests #35 and #36). Tasks 3, 4, 5, 6 and 9 are in `e3b6063`. The Task 7 report and the Task 8 code and tests are in `44308fb`. The local `origin/Radheshyam` ref pointed at `44308fb`; the local `origin/production` ref still pointed at `e3b6063`. The 11 December documentation correction records that Git state and the 10 December regression. **Committed is not deployed:** no deployment to the VM is recorded.
+> - **Migrations:** the single Alembic head in the repository is `a9d4b7e1c3f5`. The company database was last recorded at `d4f6a8c0e2b5` (1 Dec 2026, not re-read, not verified on 11 Dec). If that record is still true, `e6b8c0d2f4a7` (Task 3), `f7a3c1e9b5d2` (Task 4) and `a9d4b7e1c3f5` (Task 6) are pending, in that order (section E; section J, step 6). None is recorded as applied. Run `alembic current` before planning or applying them.
+> - **Tests:** the latest full regression is 10 Dec 2026 (section A2): backend 1,275 passed, frontend 383 passed, typecheck passed, production build passed. Sections A and C remain the 27 Nov 2026 results and are historical.
 > - **Disposal approval** is optional and off by default (since 1 Dec 2026), so B2 is no longer a blocker unless an Admin switches it on.
 > - **Approvals** use configured chains with named approvers (Operations, then Accounts for purchases): no built-in chains, no amount tiers, no automatic backup or escalation, first response wins.
 > - **Photo evidence** is photos plus one overall condition (no checklist, no camera slots), for the IT Admin department only; the rules can be changed by the Admin role or the IT Admin department.
 > - **OCR** (RapidOCR) is implemented in development and not deployed to production.
-> - **Test counts** (sections A and C) are the 27 Nov 2026 results and were not re-run.
 
-> **Update 3 December 2026 (plan item 6, invoice PDF import).** The Alembic head is now `a9d4b7e1c3f5` (four nullable columns on `invoice_imports`: `due_date`, `cgst`, `sgst`, `igst`; additive, idempotent; the downgrade refuses while any import holds a value there). It has been run only on local scratch databases and is **not applied to the company database**, which is still at `d4f6a8c0e2b5`: apply `e6b8c0d2f4a7`, `f7a3c1e9b5d2` and `a9d4b7e1c3f5` in that order, with `alembic upgrade head`, before the new code starts. Where the text below says the head is `f7a3c1e9b5d2`, read `a9d4b7e1c3f5`.
+> **Update 3 December 2026 (plan item 6, invoice PDF import).** The Alembic head is now `a9d4b7e1c3f5` (four nullable columns on `invoice_imports`: `due_date`, `cgst`, `sgst`, `igst`; additive, idempotent; the downgrade refuses while any import holds a value there). It has been run only on local scratch databases and is **not applied to the company database**, which was recorded at `d4f6a8c0e2b5` that day and has not been re-read: apply `e6b8c0d2f4a7`, `f7a3c1e9b5d2` and `a9d4b7e1c3f5` in that order only after `alembic current` confirms the starting revision, with `alembic upgrade head`, before the new code starts. Where the text below says the head is `f7a3c1e9b5d2`, read `a9d4b7e1c3f5`.
 
-> **Update 2 December 2026 (plan items 9 and 3).** The Alembic head is now `f7a3c1e9b5d2` (the approval rules, the failed-email alert and the AI spend usage ledger were finished after this document was written). The company database is at `d4f6a8c0e2b5`; two revisions are **not applied there yet**, in this order: `e6b8c0d2f4a7` (who sent each email, so a failed vendor email is reported to that person only) and `f7a3c1e9b5d2` (one new table, `software_usage_entries`, the monthly usage of usage-based software plans that AI spend reads). Revisions after `e1b5c9d3f7a2`: `a9c3e5f7b1d4` departments, `b7d4f6a8c2e1` IT Admin department and designations, `c3e5a7b9d1f4` quotations and orders, `d4f6a8c0e2b5` company holidays (applied, now unused), `e6b8c0d2f4a7` email sender and alert guard, `f7a3c1e9b5d2` monthly usage of usage-based software plans. All are additive. See [`APPROVAL_WORKFLOW_GUIDE.md`](APPROVAL_WORKFLOW_GUIDE.md) for the steps, including the new `APP_BASE_URL` setting. Where this document says the head is `e1b5c9d3f7a2`, read `f7a3c1e9b5d2`.
+> **Update 2 December 2026 (plan items 9 and 3).** The Alembic head is now `f7a3c1e9b5d2` (the approval rules, the failed-email alert and the AI spend usage ledger were finished after this document was written). The company database was recorded at `d4f6a8c0e2b5` (not re-read); two revisions were **not applied there yet** as of that date, in this order: `e6b8c0d2f4a7` (who sent each email, so a failed vendor email is reported to that person only) and `f7a3c1e9b5d2` (one new table, `software_usage_entries`, the monthly usage of usage-based software plans that AI spend reads). Revisions after `e1b5c9d3f7a2`: `a9c3e5f7b1d4` departments, `b7d4f6a8c2e1` IT Admin department and designations, `c3e5a7b9d1f4` quotations and orders, `d4f6a8c0e2b5` company holidays (applied, now unused), `e6b8c0d2f4a7` email sender and alert guard, `f7a3c1e9b5d2` monthly usage of usage-based software plans. All are additive. See [`APPROVAL_WORKFLOW_GUIDE.md`](APPROVAL_WORKFLOW_GUIDE.md) for the steps, including the new `APP_BASE_URL` setting. Where this document says the head is `e1b5c9d3f7a2`, read `f7a3c1e9b5d2`.
 
-Branch `Radheshyam`. On 27 November 2026, when this report was written, all work was uncommitted; it has since been committed and merged (see the 9 December 2026 update above). Scope: QA of plan items 1, 3, 4, 5, 6, 7, 8 and 9 after the navigation restructure. Item 2 (location tracking) stays on hold. No production data was changed during this QA. The only production access was read-only queries (`default_transaction_read_only=on`).
+Branch `Radheshyam`. On 27 November 2026, when this report was written, all work was uncommitted. Tasks 3, 4, 5, 6 and 9 have since been committed in `e3b6063`, and Task 7 and Task 8 in `44308fb` (see the 11 December 2026 update above). Scope: QA of plan items 1, 3, 4, 5, 6, 7, 8 and 9 after the navigation restructure. Item 2 (location tracking) stays on hold. No production data was changed during this QA. The only production access in the 27 November QA was read-only queries (`default_transaction_read_only=on`). The 10 December regression did not contact the company database.
 
-**Verdict (27 November 2026): the code is ready. Go-live is not.** Two blockers remained, and neither is a code defect (the second has since been resolved, see B2):
+**Verdict (27 November 2026, historical): the code is ready. Go-live is not.** Two blockers remained, and neither is a code defect (the second has since been resolved, see B2). The 11 December 2026 position is the same on deployment: Tasks 3–9 are complete in development, in commits through `44308fb`, and production is not deployed and is not claimed to be ready. The local `origin/production` ref was still `e3b6063`.
 
 1. The release must be deployed to the VM. The VM's old code cannot start against the migrated database.
 2. You must choose a disposal approval setting. (27 Nov 2026: with the single production account Dump would otherwise have been impossible. Since 1 Dec 2026 disposal approval is off by default, so this is no longer a blocker; see B2.)
 
 ## A. Test results (27 November 2026, historical)
 
-These are the results recorded on 27 November 2026, before the December changes to items 3, 4, 5, 6 and 9. They were not re-run for the 9 December review, so no current full-suite count is given. Later focused results are recorded per item in `IMPLEMENTATION_STATUS.md`.
+These are the results recorded on 27 November 2026, before the December changes to items 3, 4, 5, 6 and 9. They are historical. The current full-suite result is section A2.
 
 | Check | Result |
 |---|---|
@@ -34,7 +34,18 @@ These are the results recorded on 27 November 2026, before the December changes 
 | Lint (`oxlint`) | 0 errors. The same 10 warnings as before, all "fast refresh" hints that only affect development. |
 | Browser smoke test | Pass. Run on a throwaway local database (`asset_tracking_browser`), dropped afterwards. See section C. |
 
-New tests added in this QA:
+## A2. Full regression (10 December 2026)
+
+This is the latest complete run. It used PostgreSQL on `127.0.0.1` only. The pytest process was pointed at host `127.0.0.1` and database name `local_scratch`, and the test fixtures then opened `asset_tracking_test`. The company database was not contacted. `backend/.env` was not changed. No migration was applied to a company database. The first full backend run failed three connection checks because the empty local database `local_scratch` did not exist; after that empty database was created on `127.0.0.1`, the complete suite was run again and passed. Detail, including the warnings, is in `TESTING_REPORT.md`.
+
+| Check | Result |
+|---|---|
+| Backend full suite (`python -m pytest -q --tb=line -ra`) | **1,275 passed, 0 failed, 0 skipped, 0 errors** (50 min 31 s) |
+| Frontend full suite (`npx vitest run`) | **41 files passed, 383 tests passed, 0 failed** |
+| Type check (`npx tsc -b --pretty false`) | Passed |
+| Production build (`npm run build`, which runs `tsc -b && vite build`) | Passed. The existing chunk-size advisory remains (main bundle about 644 kB). |
+
+New tests added in the 27 November 2026 QA (historical; they are already inside the 10 December totals):
 
 **Backend (11):**
 - `test_invoice_asset_link.py`, 8 tests: the asset links back to its invoice; PDF permission; a single-unit invoice; each unit keeps its own invoice line; delete protection.
@@ -107,10 +118,10 @@ The server enforces the same rules: a read-only account is refused on every writ
 
 | | Revision |
 |---|---|
-| Alembic head of the current code (read from `backend/alembic/versions`, 9 Dec 2026) | **`a9d4b7e1c3f5`** |
-| Company database, last recorded (1 Dec 2026, repeated 2 and 3 Dec; **not re-read for this review**) | `d4f6a8c0e2b5` |
-| Pending on the company database, in this order | `e6b8c0d2f4a7` (Task 3: who sent each email), `f7a3c1e9b5d2` (Task 4: monthly usage of usage-based software plans), `a9d4b7e1c3f5` (Task 6: invoice due date and CGST, SGST, IGST) |
-| Applied to the company database | **None of the three is recorded as applied.** |
+| Alembic head of the current code (read from `backend/alembic/versions`, 11 Dec 2026; one linear chain, one head) | **`a9d4b7e1c3f5`** |
+| Company database, last recorded (1 Dec 2026, repeated 2 and 3 Dec; **not re-read on 11 Dec and not a verified current revision**) | `d4f6a8c0e2b5` |
+| Pending only if that record is still true, in this order | `d4f6a8c0e2b5` → `e6b8c0d2f4a7` (Task 3) → `f7a3c1e9b5d2` (Task 4) → `a9d4b7e1c3f5` (Task 6, the head) |
+| Applied to the company database | **None of the three after `d4f6a8c0e2b5` is recorded as applied.** Confirm with `alembic current` before any upgrade. |
 
 A migration must be applied before the new code starts: the startup guard checks the revision (section J, step 6).
 
@@ -207,7 +218,7 @@ Each invoice PDF is stored once and shared by every asset made from it; it is no
 
 1. **Before the window:**
    - Decide items 2–4 above.
-   - Confirm the release is on the branch the VM deploys from (the work is committed and merged into `production` as of 8 Dec 2026).
+   - Confirm the release includes commit `44308fb` (Task 7 report and Task 8 audit-trail completion) and the 11 December documentation correction. `e3b6063` alone does not include Task 8's final audit behaviour. On 11 Dec 2026 the local `origin/production` ref still pointed at `e3b6063` and was not fetched again. A Git ref named production is not a deployment.
    - Tell users about the 10–15 minute window.
 2. **Stop the VM app** if it is running.
 3. **Fresh backup:** run `python -m app.backup`, then `python -m app.backup --verify <file>`, and copy the file off the VM.
