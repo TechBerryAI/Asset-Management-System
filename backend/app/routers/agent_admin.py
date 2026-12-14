@@ -8,8 +8,8 @@ import io
 import json
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -394,6 +394,17 @@ def deregister_device(
     device = svc.get_device_or_404(db, device_id)
     device = svc.deregister_device(db, device, admin)
     return AgentDeviceDetail(**svc.device_detail_payload(db, device))
+
+
+@router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+def delete_device(
+    device_id: str,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    """Permanently delete the agent device record (locations/events cascade)."""
+    device = svc.get_device_or_404(db, device_id)
+    svc.delete_device(db, device, admin)
 
 
 @router.get("/provisioning-codes", response_model=list[ProvisioningCodeOut])
