@@ -16,6 +16,7 @@ from app.routers import (
     agent_admin,
     agent_device,
     ai_spend,
+    map_tiles,
     approvals,
     assets,
     audit,
@@ -173,6 +174,7 @@ app.include_router(invoices.router)
 app.include_router(agent_device.router)
 app.include_router(agent_device.alias_router)
 app.include_router(agent_admin.router)
+app.include_router(map_tiles.router)
 
 
 @app.get("/api/health")
