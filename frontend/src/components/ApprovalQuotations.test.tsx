@@ -122,7 +122,7 @@ describe('ApprovalQuotations', () => {
     show(request({ status: 'APPROVED', stage: 'ORDER_PENDING', can_quote: false, can_order: false }));
     expect(screen.queryByRole('button', { name: 'Place order and send to vendor' })).toBeNull();
     expect(screen.queryByLabelText('Order (PO) number')).toBeNull();
-    expect(screen.getByText('Approved. Only an IT Admin places the order with the vendor.')).toBeInTheDocument();
+    expect(screen.getByText('Approved. Only an Admin or IT Admin places the order with the vendor.')).toBeInTheDocument();
   });
 
   it('shows the order that was placed', () => {

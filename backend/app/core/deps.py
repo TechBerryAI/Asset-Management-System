@@ -9,10 +9,10 @@ from app.core.access import (
     FORBIDDEN_IT_ADMIN,
     FORBIDDEN_READ,
     FORBIDDEN_WRITE,
+    can_handle_photo_evidence,
     can_read,
     can_write,
     is_admin,
-    is_it_admin,
 )
 from app.core.database import get_db
 from app.core.security import decode_access_token
@@ -81,8 +81,8 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
 
 
 def require_it_admin(current_user: User = Depends(get_current_user)) -> User:
-    """Photo evidence is for the IT Admin department. The Admin role alone does not pass."""
-    if not is_it_admin(current_user):
+    """Photo evidence is for Admin-role accounts and the IT Admin department."""
+    if not can_handle_photo_evidence(current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=FORBIDDEN_IT_ADMIN)
     return current_user
 

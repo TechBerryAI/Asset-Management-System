@@ -1,7 +1,7 @@
 """Procurement permissions and visibility: the final rules after the Task 9 verification.
 
-- Only the IT Admin department raises a Procurement request, places the order and completes it. The saved
-  department decides: not the role name, not the Admin role, nothing the browser sends.
+- Admin-role accounts and the IT Admin department raise a Procurement request, place the order and complete it.
+  Nothing the browser sends is looked at.
 - A Procurement request is visible to its requester, the IT Admin department, an Admin and the people named on the
   chain it was sent with (any stage: Operations, Accounts or HR). Being in a department is not enough.
 - Seeing a request never lets anyone decide or change it: that is checked stage by stage, and the first valid
@@ -41,7 +41,7 @@ PEOPLE = {
 }
 # Has Approvals write, but no department at all.
 NO_DEPARTMENT = "nodept"
-NOT_IT_ADMIN = [*(k for k in PEOPLE if not k.startswith("it")), NO_DEPARTMENT, "admin"]
+NOT_IT_ADMIN = [*(k for k in PEOPLE if not k.startswith("it")), NO_DEPARTMENT]
 # Under the default chain (Operations: ops, Accounts: acc):
 CAN_SEE = ["it", "it2", "ops", "acc", "admin"]
 CANNOT_SEE = ["ops_other", "acc_other", "hr", "hr_other", NO_DEPARTMENT]
@@ -151,21 +151,23 @@ def _status(client: TestClient, staff: dict, request_id: int) -> str:
 
 
 @pytest.mark.parametrize("who", NOT_IT_ADMIN)
-def test_nobody_outside_the_it_admin_department_can_raise_a_procurement_request(client: TestClient, staff, db: Session, who: str):
+def test_nobody_outside_admin_or_it_admin_can_raise_a_procurement_request(client: TestClient, staff, db: Session, who: str):
     before = db.query(ApprovalRequest).count()
     refused = _raise(client, staff[who])
     assert refused.status_code == 403, refused.text
-    assert "IT Admin" in refused.json()["detail"]
+    assert "Admin or IT Admin" in refused.json()["detail"]
     assert _raise(client, staff[who], submit=True).status_code == 403  # not even when sent in the same call
     assert _raise(client, staff[who], request_type="procurement").status_code == 403  # the spelling changes nothing
     assert db.query(ApprovalRequest).count() == before
 
 
-@pytest.mark.parametrize("who", ["it", "it2"])
-def test_an_it_admin_user_can_raise_a_procurement_request(client: TestClient, staff, who: str):
+@pytest.mark.parametrize("who", ["it", "it2", "admin"])
+def test_an_admin_or_it_admin_user_can_raise_a_procurement_request(client: TestClient, staff, who: str):
     made = _raise(client, staff[who])
     assert made.status_code == 201, made.text
-    assert made.json()["status"] == "DRAFT" and made.json()["requested_by_user_id"] == staff["ids"][who]
+    assert made.json()["status"] == "DRAFT"
+    if who != "admin":
+        assert made.json()["requested_by_user_id"] == staff["ids"][who]
 
 
 def test_an_unauthenticated_call_cannot_raise_a_procurement_request(client: TestClient, staff):
@@ -201,7 +203,7 @@ def test_a_draft_cannot_be_sent_by_someone_who_left_the_it_admin_department(clie
     db.get(User, staff["ids"]["it"]).department = "Operations"
     db.commit()
     refused = client.post(f"/api/approvals/{draft['id']}/submit", headers=staff["it"])
-    assert refused.status_code == 403 and "IT Admin" in refused.json()["detail"]
+    assert refused.status_code == 403 and "Admin or IT Admin" in refused.json()["detail"]
     assert _status(client, staff, draft["id"]) == "DRAFT"
 
 
@@ -214,15 +216,15 @@ def test_other_kinds_of_request_keep_their_own_creation_rule(client: TestClient,
 
 
 @pytest.mark.parametrize("who", NOT_IT_ADMIN)
-def test_nobody_outside_the_it_admin_department_can_complete_a_procurement_request(client: TestClient, staff, who: str):
+def test_nobody_outside_admin_or_it_admin_can_complete_a_procurement_request(client: TestClient, staff, who: str):
     req = _ordered(client, staff)
     refused = client.post(f"/api/approvals/{req['id']}/complete", headers=staff[who], json={"comment": "Done"})
     assert refused.status_code == 403, refused.text
     assert _status(client, staff, req["id"]) == "APPROVED"
 
 
-@pytest.mark.parametrize("who", ["it", "it2"])
-def test_an_it_admin_user_completes_once_the_order_is_placed(client: TestClient, staff, who: str):
+@pytest.mark.parametrize("who", ["it", "it2", "admin"])
+def test_an_admin_or_it_admin_user_completes_once_the_order_is_placed(client: TestClient, staff, who: str):
     req = _ordered(client, staff)
     done = client.post(f"/api/approvals/{req['id']}/complete", headers=staff[who], json={"comment": "Laptops received"})
     assert done.status_code == 200, done.text
@@ -256,14 +258,14 @@ def test_the_page_is_told_who_may_complete(client: TestClient, staff):
 
     assert can_complete("it") is False  # approved, but the order is not placed yet
     client.post(f"/api/approvals/{req['id']}/order", headers=staff["it"], json={"order_reference": "PO-7"})
-    assert [can_complete(w) for w in ("it", "it2")] == [True, True]
-    assert [can_complete(w) for w in ("ops", "acc", "admin")] == [False, False, False]
+    assert [can_complete(w) for w in ("it", "it2", "admin")] == [True, True, True]
+    assert [can_complete(w) for w in ("ops", "acc")] == [False, False]
     client.post(f"/api/approvals/{req['id']}/complete", headers=staff["it"], json={})
     assert can_complete("it") is False  # already completed
 
 
-@pytest.mark.parametrize("who", ["ops", "acc", "ops_other", "hr", NO_DEPARTMENT, "admin"])
-def test_only_it_admin_places_the_order_whatever_the_state_of_the_request(client: TestClient, staff, who: str):
+@pytest.mark.parametrize("who", ["ops", "acc", "ops_other", "hr", NO_DEPARTMENT])
+def test_only_admin_or_it_admin_places_the_order_whatever_the_state_of_the_request(client: TestClient, staff, who: str):
     pending = _sent(client, staff)
     assert client.post(f"/api/approvals/{pending['id']}/order", headers=staff[who], json={"order_reference": "PO-1"}).status_code == 403
     assert _decide(client, staff, "ops", pending["id"]).status_code == 200

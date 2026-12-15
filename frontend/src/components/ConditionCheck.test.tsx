@@ -13,8 +13,8 @@ import {
   type Shot,
 } from './ConditionCheck';
 
-const auth = vi.hoisted(() => ({ isItAdmin: true }));
-vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ isItAdmin: auth.isItAdmin }) }));
+const auth = vi.hoisted(() => ({ canHandlePhotoEvidence: true }));
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ canHandlePhotoEvidence: auth.canHandlePhotoEvidence }) }));
 vi.mock('../api/client', () => ({ api: vi.fn() }));
 const mockedApi = vi.mocked(api);
 
@@ -52,7 +52,7 @@ function setup() {
 }
 
 beforeEach(() => {
-  auth.isItAdmin = true;
+  auth.canHandlePhotoEvidence = true;
   mockedApi.mockReset();
   mockedApi.mockResolvedValue(templateWith(true));
   URL.createObjectURL = vi.fn(() => 'blob:x');
@@ -83,7 +83,7 @@ describe('ConditionCheckField', () => {
   });
 
   it('shows nothing, and asks the server for nothing, to anyone who is not an IT Admin', () => {
-    auth.isItAdmin = false;
+    auth.canHandlePhotoEvidence = false;
     const { container } = render(<ConditionCheckField assetId={6} stage="RETURN" value={null} onChange={() => undefined} />);
     expect(container).toBeEmptyDOMElement();
     expect(screen.queryByText(/Photo proof/)).not.toBeInTheDocument();

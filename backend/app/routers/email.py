@@ -10,7 +10,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.access import FORBIDDEN_IT_ADMIN, can_write, is_admin, is_it_admin
+from app.core.access import FORBIDDEN_IT_ADMIN, can_handle_photo_evidence, can_write, is_admin
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_admin, require_read, require_write
 from app.models.asset import Asset, AssetRepair
@@ -202,8 +202,8 @@ def repair_email_draft(
 ):
     repair = _repair(db, repair_id)
     vendor = _vendor(db, vendor_id, repair.repair_vendor)
-    # Condition photos are IT Admin evidence: anyone else is not shown them and cannot attach them.
-    photos = _repair_photos(db, repair) if is_it_admin(current_user) else []
+    # Condition photos are Admin / IT Admin evidence: anyone else is not shown them and cannot attach them.
+    photos = _repair_photos(db, repair) if can_handle_photo_evidence(current_user) else []
     context = mailer.repair_context(db, repair, vendor, sender_name=current_user.full_name, photo_count=len(photos))
     subject, body = mailer.rendered(db, "REPAIR_REQUEST", context)
     to, cc = mailer.vendor_addresses(vendor, "repair") if vendor else ([], [])
@@ -232,7 +232,7 @@ def email_repair_vendor(
     repair = _repair(db, repair_id)
     vendor = _vendor(db, body.vendor_id)
     to, cc = mailer.check_recipients(db, vendor, body.to, body.cc)
-    if body.attachment_file_ids and not is_it_admin(current_user):
+    if body.attachment_file_ids and not can_handle_photo_evidence(current_user):
         raise HTTPException(status_code=403, detail=FORBIDDEN_IT_ADMIN)
     allowed_files = {p.id for p in _repair_photos(db, repair)}
     if set(body.attachment_file_ids) - allowed_files:
