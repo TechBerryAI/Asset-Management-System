@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, downloadFile } from '../api/client';
 import AgentMap, { isValidCoord } from '../components/AgentMap';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -16,7 +16,7 @@ import type {
   AgentLocationPoint,
 } from '../types';
 
-type ConfirmKind = 'disable' | 'deregister' | null;
+type ConfirmKind = 'disable' | 'deregister' | 'delete' | null;
 
 const HISTORY_LIMIT = 100;
 
@@ -85,6 +85,7 @@ function roundCoord(n: number) {
 
 export default function AgentDeviceDetail() {
   const { deviceId } = useParams();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { notify } = useNotice();
   const [device, setDevice] = useState<AgentDevice | null>(null);
@@ -213,6 +214,22 @@ export default function AgentDeviceDetail() {
     }
   }
 
+  async function deleteDevice() {
+    if (!deviceId || !device) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/api/agent/devices/${deviceId}`, { method: 'DELETE' });
+      notify(`Deleted agent device ${device.hostname}`);
+      navigate('/agent-tracking');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete device');
+      setBusy(false);
+      setConfirm(null);
+      setMenuOpen(false);
+    }
+  }
+
   async function exportCsv() {
     if (!deviceId) return;
     setBusy(true);
@@ -321,6 +338,17 @@ export default function AgentDeviceDetail() {
                     }}
                   >
                     Deregister device
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={busy}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setConfirm('delete');
+                    }}
+                  >
+                    Delete device
                   </button>
                 </div>
               ) : null}
@@ -585,6 +613,24 @@ export default function AgentDeviceDetail() {
           <p>
             Registration ends and the credential is invalidated. Location and audit history are
             retained.
+          </p>
+        </ConfirmDialog>
+      ) : null}
+
+      {confirm === 'delete' ? (
+        <ConfirmDialog
+          title="Delete agent device?"
+          confirmLabel="Delete device"
+          busy={busy}
+          busyLabel="Deleting…"
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => void deleteDevice()}
+        >
+          <p>
+            Permanently delete <strong>{device.hostname}</strong> from the UI{' '}
+            <strong>and the database</strong>. Location history and device events are removed and
+            cannot be restored. The Windows Agent will need a new provisioning code to register
+            again.
           </p>
         </ConfirmDialog>
       ) : null}

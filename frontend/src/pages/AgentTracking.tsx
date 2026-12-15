@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import AgentMap from '../components/AgentMap';
+import ConfirmDialog from '../components/ConfirmDialog';
 import PageHeader from '../components/PageHeader';
 import SearchBar from '../components/SearchBar';
 import StatusBadge from '../components/StatusBadge';
@@ -47,6 +48,8 @@ export default function AgentTracking() {
   const [issueAssetId, setIssueAssetId] = useState('');
   const [issuedCode, setIssuedCode] = useState<AgentProvisioningCode | null>(null);
   const [issuing, setIssuing] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<AgentDevice | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   async function load() {
     const [devices, assetRows] = await Promise.all([
@@ -106,6 +109,23 @@ export default function AgentTracking() {
       setError(err instanceof Error ? err.message : 'Could not issue code');
     } finally {
       setIssuing(false);
+    }
+  }
+
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setError('');
+    try {
+      await api(`/api/agent/devices/${pendingDelete.server_device_id}`, { method: 'DELETE' });
+      notify(`Deleted agent device ${pendingDelete.hostname}`);
+      setPendingDelete(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete device');
+      setPendingDelete(null);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -217,12 +237,13 @@ export default function AgentTracking() {
                 <th>Last known location</th>
                 <th>Location permission</th>
                 <th>Presence</th>
+                <th className="col-actions">Actions</th>
               </tr>
             </thead>
             <tbody>
               {visible.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="muted">
+                  <td colSpan={10} className="muted">
                     No registered agent devices yet.
                   </td>
                 </tr>
@@ -248,6 +269,18 @@ export default function AgentTracking() {
                     <td>
                       <StatusBadge status={device.presence} />
                     </td>
+                    <td className="col-actions">
+                      <button
+                        type="button"
+                        className="btn action-btn danger-soft"
+                        title={`Delete ${device.hostname}`}
+                        aria-label={`Delete ${device.hostname}`}
+                        disabled={deleting}
+                        onClick={() => setPendingDelete(device)}
+                      >
+                        Delete
+                      </button>
+                    </td>
                   </TableRowLink>
                 ))
               )}
@@ -262,6 +295,31 @@ export default function AgentTracking() {
         </div>
         <AgentMap mode="fleet" devices={visible} />
       </section>
+
+      {pendingDelete ? (
+        <ConfirmDialog
+          title="Delete agent device?"
+          confirmLabel="Delete device"
+          busyLabel="Deleting…"
+          busy={deleting}
+          tone="danger"
+          onConfirm={() => void confirmDelete()}
+          onCancel={() => !deleting && setPendingDelete(null)}
+        >
+          <p>
+            Permanently delete <strong>{pendingDelete.hostname}</strong>
+            {pendingDelete.asset_code ? (
+              <>
+                {' '}
+                ({pendingDelete.asset_code})
+              </>
+            ) : null}{' '}
+            from the UI <strong>and the database</strong>. Location history and device events for
+            this agent are removed and cannot be restored. The Windows Agent will need a new
+            provisioning code to register again.
+          </p>
+        </ConfirmDialog>
+      ) : null}
     </div>
   );
 }
