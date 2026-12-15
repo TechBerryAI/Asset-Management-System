@@ -99,7 +99,7 @@ def staff(db: Session, client: TestClient) -> SimpleNamespace:
         # A plain employee login that happens to be allowed to use the lifecycle screens.
         plain=_account(db, client, "pia.plain@test.com", None, permissions=lifecycle),
         nobody=_account(db, client, "nina.nobody@test.com", None, permissions={}),
-        # The Admin role alone is not an IT Admin.
+        # Admin role with no department: full app control including photo evidence.
         admin_only=_account(db, client, "boss.admin@test.com", None, role="Admin"),
     )
 
@@ -349,7 +349,7 @@ def test_8_other_departments_cannot_use_photo_evidence(client, staff, fleet, db:
 def test_8b_operations_is_told_to_ask_an_it_admin(client, staff, fleet):
     refused = _return(client, staff.ops.headers, fleet.assigned.id)
     assert refused.status_code == 403
-    assert "only an IT Admin can provide it" in refused.json()["detail"]
+    assert "only an Admin or IT Admin can provide it" in refused.json()["detail"]
 
 
 @pytest.mark.parametrize("who", ["plain", "nobody"])
@@ -374,16 +374,17 @@ def test_10_direct_api_requests_from_unauthorized_callers_are_rejected(client, s
     assert [r.status_code for r in anonymous] == [401] * len(anonymous)
     bad = {"Authorization": "Bearer not-a-real-token"}
     assert client.get(f"/api/files/{photo}", headers=bad).status_code == 401
-    # The Admin role on its own is not an IT Admin.
-    _everything_is_refused(client, staff.admin_only, fleet, check)
-    assert _return(client, staff.admin_only.headers, fleet.assigned.id, photo_override_reason=REASON).status_code == 403
-    assert _return(client, staff.admin_only.headers, fleet.assigned.id).status_code == 403
+    # The Admin role can handle photo evidence (override without a check).
+    assert client.get(f"/api/files/{photo}", headers=staff.admin_only.headers).status_code == 200
+    done = _return(client, staff.admin_only.headers, fleet.assigned.id, photo_override_reason=REASON)
+    assert done.status_code == 201, done.text
+    assert _status(db, fleet.assigned) == "AVAILABLE"
+    assert len(_override_rows(db, fleet.assigned.id)) == 1
     # An IT Admin who is switched off loses access straight away, even with a token already issued.
     headers = staff.it.headers
     staff.it.user.is_active = False
     db.commit()
     assert client.get(f"/api/files/{photo}", headers=headers).status_code == 401
-    assert _status(db, fleet.assigned) == "ASSIGNED" and _override_rows(db) == []
 
 
 def test_11_client_side_claims_cannot_change_who_is_an_it_admin(client, staff, fleet, db: Session):
@@ -539,12 +540,11 @@ def test_13_repair_photos_cannot_be_listed_or_emailed_by_anyone_but_an_it_admin(
             },
         )
 
-    # Anyone else is not shown the photos and cannot have the server attach them.
-    for who in (staff.ops, staff.admin_only):
-        assert draft(who)["attachments"] == []
-        refused = send(who, photo_ids)
-        assert refused.status_code == 403, refused.text
-        assert refused.json()["detail"] == "Photo evidence is handled by IT Admin users only."
+    # Operations is not shown the photos and cannot have the server attach them.
+    assert draft(staff.ops)["attachments"] == []
+    refused = send(staff.ops, photo_ids)
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["detail"] == "Photo evidence is handled by Admin or IT Admin users only."
     assert mail == []
     assert client.get(f"/api/repairs/{repair_id}/email-draft", headers=staff.nobody.headers).status_code == 403
 
@@ -553,7 +553,8 @@ def test_13_repair_photos_cannot_be_listed_or_emailed_by_anyone_but_an_it_admin(
     assert plain.status_code == 201, plain.text
     assert plain.json()["attachment_file_ids"] == [] and mail[-1]["attachments"] == []
 
-    # An IT Admin sees the photographs and can attach them. The mail server here is a fake.
+    # Admin and IT Admin see the photographs and can attach them. The mail server here is a fake.
+    assert [a["id"] for a in draft(staff.admin_only)["attachments"]] == photo_ids
     assert [a["id"] for a in draft(staff.it)["attachments"]] == photo_ids
     sent = send(staff.it, photo_ids)
     assert sent.status_code == 201, sent.text
@@ -842,22 +843,20 @@ def test_19_there_is_no_other_way_to_change_the_photo_rules(client, staff):
     assert direct == ["models/files.py", "services/app_settings.py"]
 
 
-def test_20_changing_the_rules_gives_the_admin_role_no_photo_evidence_privileges(client, staff, fleet, db: Session):
+def test_20_admin_role_can_change_rules_and_handle_photo_evidence(client, staff, fleet, db: Session):
     admin = staff.admin_only  # Admin role, no department
     rules = _rules(client, admin)
     rules["stages"]["ISSUE"] = {"required": True, "min_photos": 2}
     assert client.put(RULES_URL, headers=admin.headers, json=rules).status_code == 200  # may manage the rules
 
-    # ... but is still not an IT Admin: no photo evidence of any kind, no override, no finishing a photo step.
-    check = _upload(client, staff.it.headers, fleet.assigned.id, "RETURN").json()
-    _everything_is_refused(client, admin, fleet, check)
-    assert _return(client, admin.headers, fleet.assigned.id, photo_override_reason=REASON).status_code == 403
-    assert _return(client, admin.headers, fleet.assigned.id).status_code == 403
-    assert _return(client, admin.headers, fleet.assigned.id, inspection_id=check["id"]).status_code == 403
-    assert _status(db, fleet.assigned) == "ASSIGNED" and _override_rows(db) == []
+    # Admin also handles photo evidence: upload, view, and finish a photo-required step.
+    check = _upload(client, admin.headers, fleet.assigned.id, "RETURN").json()
+    assert check["photo_count"] == 3
+    assert client.get(f"/api/files/{check['photos'][0]['id']}", headers=admin.headers).status_code == 200
+    done = _return(client, admin.headers, fleet.assigned.id, inspection_id=check["id"])
+    assert done.status_code == 201, done.text
+    assert _status(db, fleet.assigned) == "AVAILABLE"
 
-    # The IT Admin department does both: changes the rules and completes the photo step.
+    # The IT Admin department can still change the rules.
     rules["stages"]["ISSUE"] = {"required": False, "min_photos": 0}
     assert client.put(RULES_URL, headers=staff.it.headers, json=rules).status_code == 200
-    done = _return(client, staff.it.headers, fleet.assigned.id, inspection_id=check["id"])
-    assert done.status_code == 201, done.text

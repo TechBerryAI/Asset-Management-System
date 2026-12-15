@@ -43,6 +43,7 @@ AGENT_DEVICE_REVOKED = "AGENT_DEVICE_REVOKED"
 AGENT_DEVICE_DISABLED = "AGENT_DEVICE_DISABLED"
 AGENT_DEVICE_ENABLED = "AGENT_DEVICE_ENABLED"
 AGENT_DEVICE_DEREGISTERED = "AGENT_DEVICE_DEREGISTERED"
+AGENT_DEVICE_DELETED = "AGENT_DEVICE_DELETED"
 AGENT_DEVICE_ASSOCIATED = "AGENT_DEVICE_ASSOCIATED"
 AGENT_PROVISIONING_CREATED = "AGENT_PROVISIONING_CREATED"
 AGENT_PROVISIONING_REVOKED = "AGENT_PROVISIONING_REVOKED"
@@ -80,6 +81,12 @@ _ACTIVITY_META: dict[str, dict[str, str]] = {
         "description": "Device deregistered; credential invalidated",
         "category": "registration",
         "severity": "neutral",
+    },
+    AGENT_DEVICE_DELETED: {
+        "title": "Device deleted",
+        "description": "Registered agent device permanently removed by administrator",
+        "category": "registration",
+        "severity": "error",
     },
     AGENT_DEVICE_ASSOCIATED: {
         "title": "Asset assignment changed",
@@ -1033,6 +1040,44 @@ def deregister_device(db: Session, device: AgentDevice, admin: User) -> AgentDev
     db.commit()
     db.refresh(device)
     return device
+
+
+def delete_device(db: Session, device: AgentDevice, admin: User) -> None:
+    """Permanently remove a registered agent device from the database.
+
+    Deletes location history and device event ledger rows first, then the
+    ``agent_devices`` row. This is not a soft deregister — the record cannot
+    be restored; the agent must enroll again with a new provisioning code.
+    """
+    device_pk = device.id
+    server_id = device.server_device_id
+    hostname = device.hostname
+    asset_id = device.asset_id
+    locations_deleted = (
+        db.query(AgentDeviceLocation)
+        .filter(AgentDeviceLocation.device_id == device_pk)
+        .delete(synchronize_session=False)
+    )
+    events_deleted = (
+        db.query(AgentDeviceEvent)
+        .filter(AgentDeviceEvent.device_id == device_pk)
+        .delete(synchronize_session=False)
+    )
+    audit.record_event(
+        db,
+        AGENT_DEVICE_DELETED,
+        target=server_id,
+        actor_email=admin.email,
+        details={
+            "hostname": hostname,
+            "asset_id": asset_id,
+            "locations_deleted": locations_deleted,
+            "events_deleted": events_deleted,
+            "permanent": True,
+        },
+    )
+    db.delete(device)
+    db.commit()
 
 
 def _location_history_query(

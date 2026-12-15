@@ -6,8 +6,8 @@ import type { EmailDraft, Vendor } from '../types';
 import { EmailVendorDialog } from './VendorEmail';
 
 // Condition photos are IT Admin evidence; the tests choose who is signed in.
-const auth = vi.hoisted(() => ({ isItAdmin: true }));
-vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ isItAdmin: auth.isItAdmin }) }));
+const auth = vi.hoisted(() => ({ canHandlePhotoEvidence: true }));
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ canHandlePhotoEvidence: auth.canHandlePhotoEvidence }) }));
 vi.mock('../notice/NoticeContext', () => ({ useNotice: () => ({ notify: vi.fn() }) }));
 vi.mock('../api/client', () => ({ api: vi.fn() }));
 const mockedApi = vi.mocked(api);
@@ -52,7 +52,7 @@ function open() {
 }
 
 beforeEach(() => {
-  auth.isItAdmin = true;
+  auth.canHandlePhotoEvidence = true;
   mockedApi.mockReset();
 });
 
@@ -72,7 +72,7 @@ describe('EmailVendorDialog photo attachments', () => {
   });
 
   it('tells anyone else the photos are handled by an IT Admin, and sends none', async () => {
-    auth.isItAdmin = false;
+    auth.canHandlePhotoEvidence = false;
     const user = userEvent.setup();
     mockedApi.mockImplementation((path: string) =>
       path.includes('/email-draft')
@@ -81,7 +81,7 @@ describe('EmailVendorDialog photo attachments', () => {
     );
     open();
 
-    expect(await screen.findByText(/Condition photos are attached by an IT Admin/)).toBeInTheDocument();
+    expect(await screen.findByText(/Condition photos are attached by an Admin or IT Admin/)).toBeInTheDocument();
     expect(screen.queryByText(/No condition-check photos for this repair/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /send/i }));
     expect(sentAttachments()).toEqual([]);

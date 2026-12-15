@@ -122,7 +122,7 @@ export function EmailVendorDialog({
   onSent: () => void;
 }) {
   const { notify } = useNotice();
-  const { isItAdmin } = useAuth();
+  const { canHandlePhotoEvidence } = useAuth();
   const [vendorId, setVendorId] = useState<string>('');
   const [draft, setDraft] = useState<EmailDraft | null>(null);
   const [to, setTo] = useState<string[]>([]);
@@ -253,9 +253,9 @@ export function EmailVendorDialog({
                 </fieldset>
               ) : (
                 <p className="muted">
-                  {isItAdmin
+                  {canHandlePhotoEvidence
                     ? 'No condition-check photos for this repair to attach.'
-                    : 'Condition photos are attached by an IT Admin. This email goes without them.'}
+                    : 'Condition photos are attached by an Admin or IT Admin. This email goes without them.'}
                 </p>
               )}
             </>

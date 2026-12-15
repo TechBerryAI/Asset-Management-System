@@ -296,7 +296,7 @@ export default function ApprovalQuotations({
                 </div>
               </form>
             ) : (
-              <p className="muted">Approved. Only an IT Admin places the order with the vendor.</p>
+              <p className="muted">Approved. Only an Admin or IT Admin places the order with the vendor.</p>
             )}
           </section>
         ) : null

@@ -13,7 +13,7 @@ export type PhotoRule = { required: boolean; min_photos: number; label: string }
 
 /**
  * Photos and the overall condition entered inside an action's own form, not yet saved.
- * `override` is the reason for going without the photos (IT Admin only): null or missing means
+ * `override` is the reason for going without the photos (Admin / IT Admin): null or missing means
  * the photos are being provided, an empty string means the person ticked the box but gave no reason yet.
  */
 export type ConditionDraft = { shots: Shot[]; overall: string; override?: string | null; rule?: PhotoRule | null };
@@ -138,7 +138,7 @@ export function ConditionCheckField({
   value: ConditionDraft | null;
   onChange: (draft: ConditionDraft | null) => void;
 }) {
-  const { isItAdmin } = useAuth();
+  const { canHandlePhotoEvidence } = useAuth();
   const [template, setTemplate] = useState<InspectionTemplate | null>(null);
   const [error, setError] = useState('');
   const [over, setOver] = useState(false);
@@ -148,11 +148,11 @@ export function ConditionCheckField({
 
   useEffect(() => {
     setTemplate(null);
-    if (!assetId || !isItAdmin) return;
+    if (!assetId || !canHandlePhotoEvidence) return;
     api<InspectionTemplate>(`/api/inspections/template?asset_id=${assetId}&stage=${stage}`)
       .then(setTemplate)
       .catch(() => setTemplate(null));
-  }, [assetId, stage, isItAdmin]);
+  }, [assetId, stage, canHandlePhotoEvidence]);
 
   // Preview addresses made while the form is open are released when it closes.
   useEffect(
@@ -182,8 +182,8 @@ export function ConditionCheckField({
 
   const matching = useMemo(() => draft.shots.length, [draft.shots.length]);
 
-  // Photo evidence is for the IT Admin department only: nobody else sees it.
-  if (!assetId || !isItAdmin) return null;
+  // Photo evidence is for Admin / IT Admin only: nobody else sees it.
+  if (!assetId || !canHandlePhotoEvidence) return null;
 
   function addFiles(list: FileList | File[] | null) {
     const files = Array.from(list ?? []);

@@ -15,17 +15,22 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 # The app loads its own scripts, Google Fonts, and blob: previews of uploaded bills.
 # React sets style attributes, which needs 'unsafe-inline' for styles only.
-# MapLibre: OSM raster tiles (img) and optional OpenFreeMap vector tiles (connect).
+# MapLibre: Carto/OSM raster tiles (img) and optional OpenFreeMap vector tiles (connect).
+# tile.openstreetmap.org often returns "Access blocked" tiles for app traffic; Carto is allowed.
 CONTENT_SECURITY_POLICY = "; ".join(
     (
         "default-src 'self'",
         "script-src 'self'",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com data:",
-        "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://tiles.openfreemap.org",
+        "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com "
+        "https://*.tile.openstreetmap.org https://tile.openstreetmap.org "
+        "https://tile.openstreetmap.fr https://*.tile.openstreetmap.fr https://tiles.openfreemap.org",
         "frame-src 'self' blob:",
         "child-src 'self' blob:",
-        "connect-src 'self' https://tiles.openfreemap.org https://*.tile.openstreetmap.org https://tile.openstreetmap.org",
+        "connect-src 'self' https://tiles.openfreemap.org https://*.basemaps.cartocdn.com "
+        "https://basemaps.cartocdn.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org "
+        "https://tile.openstreetmap.fr https://*.tile.openstreetmap.fr",
         "worker-src 'self' blob:",
         "object-src 'none'",
         "base-uri 'self'",
@@ -37,7 +42,9 @@ CONTENT_SECURITY_POLICY = "; ".join(
 BASE_HEADERS = (
     (b"x-content-type-options", b"nosniff"),
     (b"x-frame-options", b"DENY"),
-    (b"referrer-policy", b"same-origin"),
+    # same-origin strips Referer on cross-origin tile requests; OSM then serves
+    # "Access blocked" placeholder tiles. Send origin on cross-origin fetches.
+    (b"referrer-policy", b"strict-origin-when-cross-origin"),
     (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
 )
 

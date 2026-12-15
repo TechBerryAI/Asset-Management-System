@@ -23,11 +23,12 @@ export default function ApprovalRequestForm({
   onClose: () => void;
   onSaved: (row: ApprovalRequestRow) => void;
 }) {
-  const { canRead, isItAdmin } = useAuth();
+  const { canRead, isAdmin, isItAdmin } = useAuth();
   const editing = Boolean(initial);
-  // Only IT Admin raises a Procurement request (the server refuses anyone else). A replacement needs no approval.
+  // Admin or IT Admin raises a Procurement request (the server refuses anyone else). A replacement needs no approval.
+  const canRaiseProcurement = isAdmin || isItAdmin;
   const allowedTypes = (Object.keys(TYPE_LABELS) as ApprovalType[]).filter(
-    (t) => t !== 'REPLACEMENT' && (t !== 'PROCUREMENT' || isItAdmin),
+    (t) => t !== 'REPLACEMENT' && (t !== 'PROCUREMENT' || canRaiseProcurement),
   );
   const [type, setType] = useState<ApprovalType>(() => {
     const wanted = initial?.request_type ?? defaults?.request_type ?? 'PROCUREMENT';
@@ -138,7 +139,9 @@ export default function ApprovalRequestForm({
               ))}
             </select>
           </label>
-          {!isItAdmin && !editing ? <p className="muted">Purchase (Procurement) requests are raised by IT Admin.</p> : null}
+          {!canRaiseProcurement && !editing ? (
+            <p className="muted">Purchase (Procurement) requests are raised by Admin or IT Admin.</p>
+          ) : null}
           <label>
             Title
             <input name="title" required minLength={3} maxLength={200} defaultValue={initial?.title ?? ''} />

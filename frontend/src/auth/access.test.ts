@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { canManagePhotoRules, canRead, canWrite, firstReadablePath, isAdmin, isItAdmin, modulePath } from './access';
+import {
+  canHandlePhotoEvidence,
+  canManagePhotoRules,
+  canRead,
+  canWrite,
+  firstReadablePath,
+  isAdmin,
+  isItAdmin,
+  modulePath,
+} from './access';
 import type { User } from '../types';
 
 function makeUser(overrides: Partial<User> = {}): User {
@@ -70,13 +79,28 @@ describe('canManagePhotoRules', () => {
     expect(canManagePhotoRules(undefined)).toBe(false);
   });
 
-  it('gives the Admin role no photo-evidence privilege: that is still the IT Admin department only', () => {
+  it('gives the Admin role photo-evidence privilege even without the IT Admin department', () => {
     const admin = makeUser({ role: 'Admin' });
     expect(canManagePhotoRules(admin)).toBe(true);
+    expect(canHandlePhotoEvidence(admin)).toBe(true);
     expect(isItAdmin(admin)).toBe(false);
     const operations = makeUser({ role: 'Admin', department: 'Operations' });
     expect(canManagePhotoRules(operations)).toBe(true);
+    expect(canHandlePhotoEvidence(operations)).toBe(true);
     expect(isItAdmin(operations)).toBe(false);
+  });
+});
+
+describe('canHandlePhotoEvidence', () => {
+  it('is true for Admin role and for the IT Admin department', () => {
+    expect(canHandlePhotoEvidence(makeUser({ role: 'Admin' }))).toBe(true);
+    expect(canHandlePhotoEvidence(makeUser({ department: 'IT Admin' }))).toBe(true);
+  });
+
+  it('is false for other departments and inactive accounts', () => {
+    expect(canHandlePhotoEvidence(makeUser({ department: 'Operations' }))).toBe(false);
+    expect(canHandlePhotoEvidence(makeUser({ role: 'Admin', is_active: false }))).toBe(false);
+    expect(canHandlePhotoEvidence(null)).toBe(false);
   });
 });
 

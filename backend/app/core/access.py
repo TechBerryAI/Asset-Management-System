@@ -93,7 +93,7 @@ WRITE_LEVELS = frozenset({"write", "both"})
 FORBIDDEN_READ = "You do not have read access to this module."
 FORBIDDEN_WRITE = "You do not have write access to this module."
 FORBIDDEN_ADMIN = "Admin access required."
-FORBIDDEN_IT_ADMIN = "Photo evidence is handled by IT Admin users only."
+FORBIDDEN_IT_ADMIN = "Photo evidence is handled by Admin or IT Admin users only."
 FORBIDDEN_PHOTO_RULES = "Only an Admin or an IT Admin can change the photo rules."
 
 
@@ -110,19 +110,27 @@ def is_admin(user: Any) -> bool:
 def is_it_admin(user: Any) -> bool:
     """An active member of the IT Admin department, read from the saved account.
 
-    The Admin role alone is not enough, and nothing the browser sends is looked at.
+    Nothing the browser sends is looked at. The Admin role is separate: see
+    `can_handle_photo_evidence` and `can_manage_photo_rules`.
     """
     return bool(getattr(user, "is_active", False)) and getattr(user, "department", None) == IT_ADMIN_DEPARTMENT
+
+
+def can_handle_photo_evidence(user: Any) -> bool:
+    """Who may take, view, verify or override photo evidence, and finish a photo-required step.
+
+    Active Admin-role accounts (full app control) and active IT Admin department members.
+    Nothing the browser sends is looked at.
+    """
+    return bool(getattr(user, "is_active", False)) and (is_admin(user) or is_it_admin(user))
 
 
 def can_manage_photo_rules(user: Any) -> bool:
     """Who may change the photo rules: an active Admin-role account, or an active IT Admin department member.
 
-    This is configuration only. It gives the Admin role no photo-evidence access: taking, viewing or
-    verifying photos, overriding a required photo and finishing a photo-required step stay with the
-    IT Admin department (`is_it_admin`). Nothing the browser sends is looked at.
+    Same people who handle photo evidence. Nothing the browser sends is looked at.
     """
-    return bool(getattr(user, "is_active", False)) and (is_admin(user) or is_it_admin(user))
+    return can_handle_photo_evidence(user)
 
 
 def can_read(user: Any, module: str) -> bool:

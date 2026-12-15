@@ -86,36 +86,36 @@ const HISTORY_LINE_LAYER = 'agent-history-line-layer';
 const HISTORY_POINTS_SOURCE = 'agent-history-points';
 const HISTORY_POINTS_LAYER = 'agent-history-points-layer';
 
-/** Classic OSM street tiles — same look as the previous Leaflet map. */
-function osmRasterStyle(): StyleSpecification {
+/**
+ * Street basemap via AMS same-origin proxy (`/api/map/tiles/...`).
+ * Never call tile.openstreetmap.org from the browser — OSM returns 403
+ * "Access blocked" tiles for typical production app usage (see osm.wiki/Blocked).
+ */
+function streetRasterStyle(): StyleSpecification {
   return {
     version: 8,
-    name: 'OpenStreetMap',
+    name: 'Street',
     sources: {
-      osm: {
+      streets: {
         type: 'raster',
-        tiles: [
-          'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
-          'https://b.tile.openstreetmap.org/{z}/{x}/{y}.png',
-          'https://c.tile.openstreetmap.org/{z}/{x}/{y}.png',
-        ],
+        tiles: ['/api/map/tiles/{z}/{x}/{y}.png'],
         tileSize: 256,
-        attribution: '© OpenStreetMap contributors',
-        maxzoom: 19,
+        attribution: '© OpenStreetMap contributors © CARTO',
+        maxzoom: 20,
       },
     },
-    layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+    layers: [{ id: 'streets', type: 'raster', source: 'streets' }],
   };
 }
 
 /**
  * Prefer VITE_MAP_STYLE_URL when set (OpenFreeMap / Protomaps).
- * Otherwise use OSM raster so the map looks like the previous Leaflet view.
+ * Otherwise use the same-origin proxied street raster (production-safe).
  */
 function resolveMapStyle(): string | StyleSpecification {
   const fromEnv = (import.meta.env.VITE_MAP_STYLE_URL as string | undefined)?.trim();
   if (fromEnv) return fromEnv;
-  return osmRasterStyle();
+  return streetRasterStyle();
 }
 
 function lerp(a: number, b: number, t: number) {
@@ -561,7 +561,7 @@ function MapCanvas({
         renderWorldCopies: false,
         attributionControl: {
           compact: true,
-          customAttribution: '© OpenStreetMap contributors',
+          customAttribution: '© OpenStreetMap contributors © CARTO',
         },
       });
 
