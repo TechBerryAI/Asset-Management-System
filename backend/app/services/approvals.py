@@ -286,15 +286,15 @@ ORDER_DEPARTMENT = IT_ADMIN_DEPARTMENT
 
 
 def can_place_order(user: User) -> bool:
-    """Only people of the IT Admin department place orders. The Admin role alone is not enough."""
-    return is_it_admin(user)
+    """Admin-role accounts and the IT Admin department place orders."""
+    return is_admin(user) or is_it_admin(user)
 
 
 def ensure_can_raise(user: User, request_type: str) -> None:
-    """A Procurement request is raised by IT Admin department users only. The saved department decides:
-    not the role name, not the Admin role and nothing the browser sends. Other kinds follow Approvals write."""
-    if str(request_type or "").upper() in BUYS and not is_it_admin(user):
-        raise _bad("Only IT Admin users can raise a Procurement request", 403)
+    """A Procurement request is raised by Admin-role or IT Admin department users.
+    Nothing the browser sends is looked at. Other kinds follow Approvals write."""
+    if str(request_type or "").upper() in BUYS and not (is_admin(user) or is_it_admin(user)):
+        raise _bad("Only Admin or IT Admin users can raise a Procurement request", 403)
 
 
 def visible_clause(user: User):
@@ -782,7 +782,7 @@ def place_order(db: Session, req: ApprovalRequest, user: User, order_reference: 
     if req.request_type not in BUYS:
         raise _bad("Only purchase requests have an order")
     if not can_place_order(user):
-        raise _bad("Only IT Admin users can place the order", 403)
+        raise _bad("Only Admin or IT Admin users can place the order", 403)
     if req.status != "APPROVED":
         raise _bad("The order is placed once the request is approved")
     if req.order_placed_at is not None:
@@ -877,7 +877,7 @@ def cancel(db: Session, req: ApprovalRequest, user: User, comment: str | None) -
 
 def complete(db: Session, req: ApprovalRequest, user: User, note: str | None) -> ApprovalRequest:
     if req.request_type in BUYS and not can_place_order(user):
-        raise _bad("Only IT Admin users can complete a Procurement request", 403)
+        raise _bad("Only Admin or IT Admin users can complete a Procurement request", 403)
     if req.status != "APPROVED":
         raise _bad("Only an approved request can be marked completed")
     if req.request_type in BUYS and req.order_placed_at is None:

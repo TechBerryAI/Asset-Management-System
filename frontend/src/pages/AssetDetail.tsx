@@ -160,7 +160,7 @@ function groupedSpecifications(spec: AssetSpec | null) {
 
 export default function AssetDetail() {
   const { id } = useParams();
-  const { canRead, canWrite, isItAdmin } = useAuth();
+  const { canRead, canWrite, canHandlePhotoEvidence } = useAuth();
   const { notify } = useNotice();
   const [asset, setAsset] = useState<AssetDetailType | null>(null);
   const [health, setHealth] = useState<AssetHealthType | null>(null);
@@ -190,8 +190,8 @@ export default function AssetDetail() {
 
   async function loadInspections() {
     if (!id) return;
-    // Condition photos are IT Admin evidence; nobody else asks for them.
-    if (!isItAdmin) {
+    // Condition photos are Admin / IT Admin evidence; nobody else asks for them.
+    if (!canHandlePhotoEvidence) {
       setInspections([]);
       return;
     }

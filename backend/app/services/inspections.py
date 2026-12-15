@@ -21,7 +21,12 @@ from typing import Any
 from fastapi import HTTPException, UploadFile
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.access import FORBIDDEN_IT_ADMIN, FORBIDDEN_PHOTO_RULES, can_manage_photo_rules, is_it_admin
+from app.core.access import (
+    FORBIDDEN_IT_ADMIN,
+    FORBIDDEN_PHOTO_RULES,
+    can_handle_photo_evidence,
+    can_manage_photo_rules,
+)
 from app.models.asset import Asset, AssetAssignment
 from app.models.files import ACCEPTED_CONDITIONS, INSPECTION_STAGES, AssetInspection, StoredFile
 from app.models.user import User
@@ -305,8 +310,8 @@ class PhotoGate:
 
 
 NEEDS_IT_ADMIN = (
-    "This step needs photo evidence, and only an IT Admin can provide it. "
-    "Ask an IT Admin to complete this step."
+    "This step needs photo evidence, and only an Admin or IT Admin can provide it. "
+    "Ask an Admin or IT Admin to complete this step."
 )
 
 
@@ -323,13 +328,13 @@ def require_inspection(
     """What this action relies on for its photo rule, or a refusal.
 
     The check must be for this asset and stage, not already used by another action,
-    taken on or after `since`, and have the photos the rule asks for. An IT Admin may instead
-    give a reason for not providing them (override). `actor` is the signed-in account, read by
-    the server; without one nothing is allowed through.
+    taken on or after `since`, and have the photos the rule asks for. An Admin or IT Admin may
+    instead give a reason for not providing them (override). `actor` is the signed-in account,
+    read by the server; without one nothing is allowed through.
     """
     rule = rule_for(db, asset, stage)
     gate = PhotoGate(asset=asset, stage=stage, actor=actor)
-    allowed = is_it_admin(actor)
+    allowed = can_handle_photo_evidence(actor)
     overriding = override_reason is not None
     reason = (override_reason or "").strip()
     if (inspection_id is not None or overriding) and not allowed:

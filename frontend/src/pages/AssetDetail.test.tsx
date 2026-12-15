@@ -14,13 +14,13 @@ vi.mock('../api/client', () => ({
   triggerBlobDownload: vi.fn(),
 }));
 
-// Photo evidence is for the IT Admin department; the tests choose who is signed in.
-const auth = vi.hoisted(() => ({ isItAdmin: false }));
+// Photo evidence is for Admin / IT Admin; the tests choose who is signed in.
+const auth = vi.hoisted(() => ({ canHandlePhotoEvidence: false }));
 vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({
     canRead: () => true,
     canWrite: () => true,
-    isItAdmin: auth.isItAdmin,
+    canHandlePhotoEvidence: auth.canHandlePhotoEvidence,
   }),
 }));
 
@@ -575,7 +575,7 @@ describe('AssetDetail source invoice', () => {
 describe('AssetDetail photo evidence on the return form', () => {
   beforeEach(() => {
     mockedApi.mockReset();
-    auth.isItAdmin = false;
+    auth.canHandlePhotoEvidence = false;
   });
 
   const rule = { stage: 'RETURN', label: 'Return by employee', required: true, min_photos: 3, applies: true };
@@ -626,7 +626,7 @@ describe('AssetDetail photo evidence on the return form', () => {
     return mockedApi.mock.calls.some(([path]) => String(path).startsWith(prefix));
   }
 
-  it('is not shown to someone who is not an IT Admin, and nothing is asked of the server for it', async () => {
+  it('is not shown to someone who cannot handle photo evidence, and nothing is asked of the server for it', async () => {
     const user = userEvent.setup();
     const returned = mockReturn();
     renderWithNotice();
@@ -644,8 +644,8 @@ describe('AssetDetail photo evidence on the return form', () => {
     expect(returned).toHaveBeenCalledWith(expect.objectContaining({ inspection_id: null, photo_override_reason: null }));
   });
 
-  it('shows an IT Admin the photo section, and refuses to save without the required photos', async () => {
-    auth.isItAdmin = true;
+  it('shows an Admin the photo section, and refuses to save without the required photos', async () => {
+    auth.canHandlePhotoEvidence = true;
     const user = userEvent.setup();
     const returned = mockReturn();
     renderWithNotice();
@@ -661,7 +661,7 @@ describe('AssetDetail photo evidence on the return form', () => {
   });
 
   it('needs a reason to override, then records the override with the return and uploads no photo', async () => {
-    auth.isItAdmin = true;
+    auth.canHandlePhotoEvidence = true;
     const user = userEvent.setup();
     const returned = mockReturn();
     renderWithNotice();
@@ -686,10 +686,10 @@ describe('AssetDetail photo evidence on the return form', () => {
   });
 
   it('shows the server message when the server refuses the override', async () => {
-    auth.isItAdmin = true;
+    auth.canHandlePhotoEvidence = true;
     const user = userEvent.setup();
     mockReturn(() => {
-      throw new Error('Photo evidence is handled by IT Admin users only.');
+      throw new Error('Photo evidence is handled by Admin or IT Admin users only.');
     });
     renderWithNotice();
 
@@ -698,7 +698,7 @@ describe('AssetDetail photo evidence on the return form', () => {
     await user.type(screen.getByRole('textbox', { name: /reason the photos cannot be provided/i }), 'Camera is broken');
     await user.click(screen.getByRole('button', { name: 'Confirm return' }));
 
-    const message = await screen.findByText('Photo evidence is handled by IT Admin users only.');
+    const message = await screen.findByText('Photo evidence is handled by Admin or IT Admin users only.');
     expect(message.closest('.modal')).not.toBeNull();
   });
 

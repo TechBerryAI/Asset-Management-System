@@ -192,7 +192,7 @@ def _ensure_first_admin(db: Session, email: str, password: str) -> None:
     db.add(
         User(
             email=email,
-            full_name="IT Admin",
+            full_name="Unmesh Tari" if email.startswith("unmesh.tari@") else "Admin",
             hashed_password=hash_password(password),
             role="Admin",
             permissions={},

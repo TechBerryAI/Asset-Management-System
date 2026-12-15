@@ -123,17 +123,26 @@ export function isAdmin(user: User | null | undefined): boolean {
   return user?.role === 'Admin';
 }
 
-/** IT Admin department. The Admin role alone is not enough. The server checks this again on every request. */
+/** IT Admin department. The server checks this again on every request. */
 export function isItAdmin(user: User | null | undefined): boolean {
   return !!user && user.is_active !== false && user.department === 'IT Admin';
 }
 
 /**
- * The Admin role or the IT Admin department, on an active account, may change the photo rules. That is
- * configuration only: photo evidence itself stays IT Admin only (isItAdmin). The server checks this again.
+ * Who may take, view, verify or override photo evidence, and finish a photo-required step.
+ * Active Admin-role accounts (full app control) and active IT Admin department members.
+ * The server checks this again.
+ */
+export function canHandlePhotoEvidence(user: User | null | undefined): boolean {
+  return !!user && user.is_active !== false && (isAdmin(user) || isItAdmin(user));
+}
+
+/**
+ * Who may change the photo rules: same people who handle photo evidence.
+ * The server checks this again.
  */
 export function canManagePhotoRules(user: User | null | undefined): boolean {
-  return !!user && user.is_active !== false && (isAdmin(user) || isItAdmin(user));
+  return canHandlePhotoEvidence(user);
 }
 
 export function canRead(user: User | null | undefined, module: ModuleKey): boolean {

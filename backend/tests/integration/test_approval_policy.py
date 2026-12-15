@@ -346,8 +346,8 @@ def test_concurrent_decisions_on_both_stages_and_mixed_actions_produce_one_outco
     assert approvals_logged == 1
 
 
-def test_who_can_place_an_order_is_decided_by_the_it_admin_department_alone(client, chain, db: Session):
-    """The Admin role is not enough, and neither are the approvers."""
+def test_who_can_place_an_order_is_admin_or_it_admin_department(client, chain, db: Session):
+    """Approvers alone cannot place orders; Admin role or IT Admin department can."""
     req = purchase(client, chain)
     assert decide(client, chain, "rahul", req["id"]).status_code == 200
     assert decide(client, chain, "manohar", req["id"]).status_code == 200
@@ -359,13 +359,9 @@ def test_who_can_place_an_order_is_decided_by_the_it_admin_department_alone(clie
     # Janavi (HR, on no stage) cannot place orders either, and cannot even open the request.
     assert client.post(order, headers=chain["janavi"]["headers"], json=body).status_code == 403
     assert client.get(f"/api/approvals/{req['id']}", headers=chain["janavi"]["headers"]).status_code == 403
-    # An ordinary Admin (role Admin, no department) cannot place orders, and is not shown the control.
-    refused = client.post(order, headers=chain["admin"]["headers"], json=body)
-    assert refused.status_code == 403 and "IT Admin" in refused.json()["detail"]
-    assert client.get(f"/api/approvals/{req['id']}", headers=chain["admin"]["headers"]).json()["can_order"] is False
-    # IT Admin department users can, whoever raised the request.
-    assert client.get(f"/api/approvals/{req['id']}", headers=chain["it2"]["headers"]).json()["can_order"] is True
-    assert client.post(order, headers=chain["it2"]["headers"], json=body).status_code == 200
+    # An ordinary Admin (role Admin, no department) can place orders.
+    assert client.get(f"/api/approvals/{req['id']}", headers=chain["admin"]["headers"]).json()["can_order"] is True
+    assert client.post(order, headers=chain["admin"]["headers"], json=body).status_code == 200
 
 
 def test_an_admin_who_is_also_in_the_it_admin_department_can_place_orders(client, chain, db: Session):

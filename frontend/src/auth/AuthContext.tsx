@@ -15,6 +15,7 @@ import {
   canWrite as moduleCanWrite,
   isAdmin as roleIsAdmin,
   isItAdmin as departmentIsItAdmin,
+  canHandlePhotoEvidence as userCanHandlePhotoEvidence,
   canManagePhotoRules as userCanManagePhotoRules,
 } from './access';
 
@@ -26,6 +27,7 @@ interface AuthContextValue {
   refresh: (opts?: { silent?: boolean }) => Promise<void>;
   isAdmin: boolean;
   isItAdmin: boolean;
+  canHandlePhotoEvidence: boolean;
   canManagePhotoRules: boolean;
   canRead: (module: ModuleKey) => boolean;
   canWrite: (module: ModuleKey) => boolean;
@@ -95,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refresh,
       isAdmin: roleIsAdmin(user),
       isItAdmin: departmentIsItAdmin(user),
+      canHandlePhotoEvidence: userCanHandlePhotoEvidence(user),
       canManagePhotoRules: userCanManagePhotoRules(user),
       canRead: (module: ModuleKey) => moduleCanRead(user, module),
       canWrite: (module: ModuleKey) => moduleCanWrite(user, module),

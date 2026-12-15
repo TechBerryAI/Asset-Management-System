@@ -14,11 +14,11 @@ from app.core.access import (
     FORBIDDEN_PHOTO_RULES,
     FORBIDDEN_READ,
     FORBIDDEN_WRITE,
+    can_handle_photo_evidence,
     can_manage_photo_rules,
     can_read,
     can_write,
     is_admin,
-    is_it_admin,
 )
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_it_admin
@@ -33,8 +33,8 @@ router = APIRouter(prefix="/api", tags=["inspections"])
 INSPECTORS = ("returns", "repairs", "assets", "assignments")
 
 
-# Photo evidence is for the IT Admin department only. That is read from the saved account, then the
-# usual module access is still needed, so nothing else about permissions is loosened.
+# Photo evidence is for Admin-role accounts and the IT Admin department. That is read from the saved
+# account, then the usual module access is still needed, so nothing else about permissions is loosened.
 def can_take_check(current_user: User = Depends(require_it_admin)) -> User:
     if any(can_write(current_user, module) for module in INSPECTORS):
         return current_user
@@ -47,9 +47,8 @@ def can_view_checks(current_user: User = Depends(require_it_admin)) -> User:
     raise HTTPException(status_code=403, detail=FORBIDDEN_READ)
 
 
-# The photo rules decide which steps need photographs. The Admin role or the IT Admin department changes
-# them, read from the saved, active account; nobody else. That is configuration only: the photo evidence
-# itself (upload, view, verify, override, finishing a photo step) stays IT Admin only.
+# The photo rules decide which steps need photographs. Admin-role accounts and the IT Admin department
+# change them, read from the saved, active account; nobody else.
 def can_change_rules(current_user: User = Depends(get_current_user)) -> User:
     if not can_manage_photo_rules(current_user):
         raise HTTPException(status_code=403, detail=FORBIDDEN_PHOTO_RULES)
@@ -228,8 +227,10 @@ def inspection_with_previous(
 
 def _may_open(user: User, entity_type: str) -> bool:
     if entity_type == "inspection":
-        # Condition photos are IT Admin evidence. Not even the Admin role opens them without the department.
-        return is_it_admin(user) and (can_read(user, "assets") or any(can_write(user, m) for m in INSPECTORS))
+        # Condition photos are Admin / IT Admin evidence.
+        return can_handle_photo_evidence(user) and (
+            can_read(user, "assets") or any(can_write(user, m) for m in INSPECTORS)
+        )
     if is_admin(user):
         return True
     if entity_type == "invoice_import":
