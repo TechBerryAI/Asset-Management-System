@@ -26,6 +26,7 @@ PATCH_FILES = (
     "health_tracking.sql",
     "repair_cancellation.sql",
     "user_token_version.sql",
+    "photo_override_history.sql",
 )
 
 

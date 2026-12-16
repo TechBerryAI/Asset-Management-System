@@ -83,7 +83,8 @@ BEGIN
                 'LOST',
                 'FOUND',
                 'UPDATED',
-                'HEALTH_CHANGED'
+                'HEALTH_CHANGED',
+                'PHOTO_OVERRIDE'
             )
         );
     END IF;

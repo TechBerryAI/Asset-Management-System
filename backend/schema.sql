@@ -616,7 +616,8 @@ CREATE TABLE asset_history (
             'LOST',
             'FOUND',
             'UPDATED',
-            'HEALTH_CHANGED'
+            'HEALTH_CHANGED',
+            'PHOTO_OVERRIDE'
         )
     )
 );
