@@ -15,22 +15,20 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 # The app loads its own scripts, Google Fonts, and blob: previews of uploaded bills.
 # React sets style attributes, which needs 'unsafe-inline' for styles only.
-# MapLibre: Carto/OSM raster tiles (img) and optional OpenFreeMap vector tiles (connect).
-# tile.openstreetmap.org often returns "Access blocked" tiles for app traffic; Carto is allowed.
+# MapLibre: OpenFreeMap vector (default) + same-origin raster proxy fallback.
+# Avoid tile.openstreetmap.org (403) and Carto free CDN (API key required).
 CONTENT_SECURITY_POLICY = "; ".join(
     (
         "default-src 'self'",
         "script-src 'self'",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "font-src 'self' https://fonts.gstatic.com data:",
-        "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://basemaps.cartocdn.com "
-        "https://*.tile.openstreetmap.org https://tile.openstreetmap.org "
-        "https://tile.openstreetmap.fr https://*.tile.openstreetmap.fr https://tiles.openfreemap.org",
+        "font-src 'self' https://fonts.gstatic.com data: https://tiles.openfreemap.org",
+        "img-src 'self' data: blob: https://tiles.openfreemap.org "
+        "https://tile.openstreetmap.de https://*.tile.openstreetmap.fr https://tile.openstreetmap.fr",
         "frame-src 'self' blob:",
         "child-src 'self' blob:",
-        "connect-src 'self' https://tiles.openfreemap.org https://*.basemaps.cartocdn.com "
-        "https://basemaps.cartocdn.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org "
-        "https://tile.openstreetmap.fr https://*.tile.openstreetmap.fr",
+        "connect-src 'self' https://tiles.openfreemap.org "
+        "https://tile.openstreetmap.de https://*.tile.openstreetmap.fr https://tile.openstreetmap.fr",
         "worker-src 'self' blob:",
         "object-src 'none'",
         "base-uri 'self'",

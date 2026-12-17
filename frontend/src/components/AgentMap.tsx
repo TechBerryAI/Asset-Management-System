@@ -86,10 +86,12 @@ const HISTORY_LINE_LAYER = 'agent-history-line-layer';
 const HISTORY_POINTS_SOURCE = 'agent-history-points';
 const HISTORY_POINTS_LAYER = 'agent-history-points-layer';
 
+/** Keyless OpenFreeMap vector style (no Carto / OSM.org tile API key). */
+const OPENFREEMAP_LIBERTY = 'https://tiles.openfreemap.org/styles/liberty';
+
 /**
- * Street basemap via AMS same-origin proxy (`/api/map/tiles/...`).
- * Never call tile.openstreetmap.org from the browser — OSM returns 403
- * "Access blocked" tiles for typical production app usage (see osm.wiki/Blocked).
+ * Fallback raster via AMS same-origin proxy (`/api/map/tiles/...`).
+ * Upstream is OSM.de / OSM.fr — not Carto (API key) and not tile.openstreetmap.org (403).
  */
 function streetRasterStyle(): StyleSpecification {
   return {
@@ -100,8 +102,8 @@ function streetRasterStyle(): StyleSpecification {
         type: 'raster',
         tiles: ['/api/map/tiles/{z}/{x}/{y}.png'],
         tileSize: 256,
-        attribution: '© OpenStreetMap contributors © CARTO',
-        maxzoom: 20,
+        attribution: '© OpenStreetMap contributors',
+        maxzoom: 19,
       },
     },
     layers: [{ id: 'streets', type: 'raster', source: 'streets' }],
@@ -109,13 +111,13 @@ function streetRasterStyle(): StyleSpecification {
 }
 
 /**
- * Prefer VITE_MAP_STYLE_URL when set (OpenFreeMap / Protomaps).
- * Otherwise use the same-origin proxied street raster (production-safe).
+ * Prefer VITE_MAP_STYLE_URL when set.
+ * Default: OpenFreeMap Liberty (free, no API key). Raster proxy is fallback only.
  */
 function resolveMapStyle(): string | StyleSpecification {
   const fromEnv = (import.meta.env.VITE_MAP_STYLE_URL as string | undefined)?.trim();
   if (fromEnv) return fromEnv;
-  return streetRasterStyle();
+  return OPENFREEMAP_LIBERTY;
 }
 
 function lerp(a: number, b: number, t: number) {
@@ -561,7 +563,7 @@ function MapCanvas({
         renderWorldCopies: false,
         attributionControl: {
           compact: true,
-          customAttribution: '© OpenStreetMap contributors © CARTO',
+          customAttribution: '© OpenStreetMap contributors',
         },
       });
 
@@ -591,7 +593,20 @@ function MapCanvas({
         timers.push(window.setTimeout(() => syncCamera(false), 250));
       };
 
+      // If OpenFreeMap style fails (network/CSP), fall back once to proxied raster tiles.
+      let usedRasterFallback = false;
+      const onStyleError = () => {
+        if (!map || cancelled || usedRasterFallback) return;
+        usedRasterFallback = true;
+        try {
+          map.setStyle(streetRasterStyle());
+        } catch {
+          /* ignore */
+        }
+      };
+
       map.on('load', onLoad);
+      map.once('error', onStyleError);
       mapRef.current = map;
       setMapReady(true);
 
