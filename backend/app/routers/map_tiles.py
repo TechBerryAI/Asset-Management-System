@@ -1,9 +1,7 @@
 """Same-origin map tile proxy for Agent Tracking.
 
-Browsers must not load tiles from tile.openstreetmap.org — OSM returns 403
-"Access blocked" images for typical app usage. The SPA requests
-``/api/map/tiles/{z}/{x}/{y}.png`` and this router fetches Carto Voyager
-(OSM-derived) tiles server-side.
+Do not use tile.openstreetmap.org (403 "Access blocked") or Carto free CDN
+(requires an API key). Upstream mirrors below are free and keyless.
 """
 
 from __future__ import annotations
@@ -19,12 +17,13 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/map", tags=["map"])
 
+# Keyless community mirrors (OSM data). Prefer DE, then FR.
 _UPSTREAM = (
-    "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-    "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-    "https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+    "https://tile.openstreetmap.de/{z}/{x}/{y}.png",
+    "https://a.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png",
+    "https://b.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png",
 )
-_UA = "AssetManagementSystem/1.0 (agent-tracking map; +https://localhost)"
+_UA = "AssetManagementSystem/1.0 (agent-tracking map; contact=admin@localhost)"
 _TIMEOUT_SEC = 12
 
 
@@ -46,15 +45,13 @@ def proxy_street_tile(
             req = Request(url, headers={"User-Agent": _UA, "Accept": "image/png,*/*"})
             with urlopen(req, timeout=_TIMEOUT_SEC) as resp:  # noqa: S310 — fixed HTTPS hosts only
                 data = resp.read()
-                content_type = resp.headers.get("Content-Type", "image/png")
-            if not data:
+                content_type = (resp.headers.get("Content-Type") or "image/png").split(";")[0].strip()
+            if not data or not content_type.startswith("image/"):
                 continue
             return Response(
                 content=data,
-                media_type=content_type.split(";")[0].strip() or "image/png",
-                headers={
-                    "Cache-Control": "public, max-age=86400",
-                },
+                media_type=content_type or "image/png",
+                headers={"Cache-Control": "public, max-age=86400"},
             )
         except (HTTPError, URLError, TimeoutError, OSError) as exc:
             last_error = exc
