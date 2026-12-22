@@ -376,6 +376,7 @@ export default function AssetDetail() {
         result
           ? `${asset.asset_code} returned. It is now available. ${result}`
           : `${asset.asset_code} returned. It is now available.`,
+        'Asset returned',
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
@@ -425,7 +426,10 @@ export default function AssetDetail() {
       setModal(null);
       await load();
       void loadHealth();
-      notify(`${asset.asset_code} reassigned to ${result.employee_name || 'the new holder'}.`);
+      notify(
+        `${asset.asset_code} reassigned to ${result.employee_name || 'the new holder'}.`,
+        'Asset reassigned',
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -451,7 +455,7 @@ export default function AssetDetail() {
       setEditMembers(false);
       await load();
       void loadHealth();
-      notify(`Team members for ${asset.asset_code} updated.`);
+      notify(`Team members for ${asset.asset_code} updated.`, 'Team updated');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -482,7 +486,7 @@ export default function AssetDetail() {
       setModal(null);
       await load();
       void loadHealth();
-      notify(`${asset.asset_code} sent for repair.`);
+      notify(`${asset.asset_code} sent for repair.`, 'Sent for repair');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -512,7 +516,7 @@ export default function AssetDetail() {
       setModal(null);
       await load();
       void loadHealth();
-      notify(`${asset.asset_code} dumped. It is retired and its history is kept.`);
+      notify(`${asset.asset_code} dumped. It is retired and its history is kept.`, 'Asset dumped');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -539,7 +543,7 @@ export default function AssetDetail() {
       setModal(null);
       await load();
       void loadHealth();
-      notify(`${asset.asset_code} marked as lost.`);
+      notify(`${asset.asset_code} marked as lost.`, 'Asset marked lost');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -567,7 +571,7 @@ export default function AssetDetail() {
       setModal(null);
       await load();
       void loadHealth();
-      notify(`${asset.asset_code} marked as found and is available again.`);
+      notify(`${asset.asset_code} marked as found and is available again.`, 'Asset found');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -755,6 +759,10 @@ export default function AssetDetail() {
             </Fact>
             <Fact label="Vendor">{asset.vendor_name || '—'}</Fact>
             <Fact label="Location">{asset.location || '—'}</Fact>
+            <Fact label="Server room">{asset.in_server_room ? 'Yes' : 'No'}</Fact>
+            {asset.in_server_room ? (
+              <Fact label="Server room use">{asset.server_room_in_use ? 'In use' : 'Not in use'}</Fact>
+            ) : null}
             <Fact label="Purchase">{formatDisplayDate(asset.purchase_date)}</Fact>
             <Fact label="Cost">{asset.purchase_cost != null ? `₹${asset.purchase_cost}` : '—'}</Fact>
             <Fact label="Received">{formatDisplayDate(asset.received_date)}</Fact>

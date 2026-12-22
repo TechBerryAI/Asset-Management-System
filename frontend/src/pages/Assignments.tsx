@@ -155,7 +155,10 @@ export default function Assignments() {
         accessories: emptyAccessories(),
       });
       await load();
-      notify(`${created.asset_code} assigned to ${created.employee_name || 'the selected holder'}.`);
+      notify(
+        `${created.asset_code} assigned to ${created.employee_name || 'the selected holder'}.`,
+        'Asset assigned',
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     }

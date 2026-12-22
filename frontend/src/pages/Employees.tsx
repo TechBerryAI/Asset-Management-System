@@ -13,6 +13,7 @@ import { matchesSearch } from '../search';
 import { useSilentRefresh } from '../refresh/useSilentRefresh';
 import type { Employee } from '../types';
 import { useNotice } from '../notice/NoticeContext';
+import { WORK_DEVICE_OPTIONS, workDeviceLabel } from '../workDevice';
 
 function IconPeople() {
   return (
@@ -67,6 +68,7 @@ const emptyForm = {
   location: '',
   joining_date: '',
   status: 'Active',
+  work_device: '',
 };
 
 function toForm(emp: Employee) {
@@ -79,6 +81,7 @@ function toForm(emp: Employee) {
     location: emp.location,
     joining_date: emp.joining_date ? emp.joining_date.slice(0, 10) : '',
     status: emp.status,
+    work_device: emp.work_device || '',
   };
 }
 
@@ -105,6 +108,7 @@ export default function Employees() {
   const [statusFilter, setStatusFilter] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
   const [assignedFilter, setAssignedFilter] = useState('');
+  const [deviceFilter, setDeviceFilter] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -183,6 +187,7 @@ export default function Employees() {
         if (locationFilter && emp.location.trim() !== locationFilter) return false;
         if (assignedFilter === 'assigned' && !emp.has_assigned_assets) return false;
         if (assignedFilter === 'unassigned' && emp.has_assigned_assets) return false;
+        if (deviceFilter && (emp.work_device || '') !== deviceFilter) return false;
         return matchesSearch(q, [
           emp.employee_code,
           emp.name,
@@ -190,15 +195,17 @@ export default function Employees() {
           emp.designation,
           emp.location,
           emp.status,
+          workDeviceLabel(emp.work_device),
         ]);
       }),
-    [items, q, statusFilter, locationFilter, assignedFilter],
+    [items, q, statusFilter, locationFilter, assignedFilter, deviceFilter],
   );
 
   function clearListFilters() {
     setStatusFilter('');
     setLocationFilter('');
     setAssignedFilter('');
+    setDeviceFilter('');
   }
 
   function setOrClearStatus(next: string) {
@@ -244,9 +251,14 @@ export default function Employees() {
       setBlockDialog({ type: 'status-assigned', employee: editingEmployee });
       return;
     }
+    if (!form.work_device) {
+      setError('Choose whether this employee uses a personal asset, a client device, or a company asset.');
+      return;
+    }
     const payload = {
       ...form,
       joining_date: form.joining_date || null,
+      work_device: form.work_device,
     };
     const label = form.name.trim();
     const wasEditing = Boolean(editingId);
@@ -264,7 +276,10 @@ export default function Employees() {
       }
       closeForm();
       await load();
-      notify(wasEditing ? `Changes to ${label} saved.` : `Employee ${label} added.`);
+      notify(
+        wasEditing ? `Changes to ${label} saved.` : `${label} is now on the employee register.`,
+        wasEditing ? 'Employee updated' : 'Employee registered',
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     }
@@ -293,7 +308,7 @@ export default function Employees() {
       const removed = pendingDelete.name;
       setPendingDelete(null);
       await load();
-      notify(`Employee ${removed} removed.`);
+      notify(`${removed} was removed from the employee register.`, 'Employee removed');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
       setPendingDelete(null);
@@ -467,6 +482,21 @@ export default function Employees() {
                 />
               </label>
               <label>
+                Work device
+                <select
+                  required
+                  value={form.work_device}
+                  onChange={(e) => setForm({ ...form, work_device: e.target.value })}
+                >
+                  <option value="">Select</option>
+                  {WORK_DEVICE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
                 Status
                 <select value={form.status} onChange={(e) => onStatusChange(e.target.value)}>
                   <option>Active</option>
@@ -492,8 +522,20 @@ export default function Employees() {
       <SearchBar
         value={q}
         onChange={setQ}
-        placeholder="Search code, name, department, designation, location, status"
+        placeholder="Search code, name, department, designation, location, status, work device"
       >
+        <FilterMenu
+          label="Work device"
+          value={deviceFilter}
+          disabled={!loaded}
+          options={[
+            { value: '', label: 'All' },
+            { value: 'PERSONAL', label: 'Personal laptop' },
+            { value: 'CLIENT', label: 'Given by client company' },
+            { value: 'COMPANY', label: 'Company asset' },
+          ]}
+          onChange={setDeviceFilter}
+        />
         <FilterMenu
           label="Assets"
           value={assignedFilter}
@@ -522,6 +564,7 @@ export default function Employees() {
               <th>Code</th>
               <th>Name</th>
               <th>Department</th>
+              <th>Work device</th>
               <th>Assigned</th>
               <th>Location</th>
               <th>Status</th>
@@ -531,7 +574,7 @@ export default function Employees() {
           <tbody>
             {visible.length === 0 ? (
               <tr>
-                <td colSpan={canEdit ? 7 : 6} className="muted">
+                <td colSpan={canEdit ? 8 : 7} className="muted">
                   No employees found.
                 </td>
               </tr>
@@ -543,6 +586,13 @@ export default function Employees() {
                   </td>
                   <td>{emp.name}</td>
                   <td>{emp.department}</td>
+                  <td>
+                    {emp.work_device ? (
+                      <StatusBadge status={emp.work_device} />
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
                   <td>
                     <StatusBadge status={emp.has_assigned_assets ? 'Assigned' : 'Not assigned'} />
                   </td>

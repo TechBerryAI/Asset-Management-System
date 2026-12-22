@@ -64,13 +64,18 @@ def canonical_value(db: Session, column, value: str | None) -> str | None:
 
 
 def canonical_location(db: Session, value: str | None) -> str | None:
-    """A location in the spelling already used by employees, else by other assets."""
+    """A location in the spelling already used by employees, else by other assets.
+
+    Retired names such as Mahape and TECHBERRY are rewritten first, so they do
+    not come back as a second copy of Mahape-Onsite or Techberry OFFICE.
+    """
     from app.models.asset import Asset
     from app.models.employee import Employee
+    from app.services.locations import preferred_location
 
     if value is None or not value.strip():
         return None
-    cleaned = " ".join(value.split())
+    cleaned = preferred_location(value)
     return (
         _existing_spelling(db, Employee.location, cleaned)
         or _existing_spelling(db, Asset.location, cleaned)

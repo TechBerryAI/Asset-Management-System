@@ -1,45 +1,39 @@
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { NoticeProvider, useNotice } from './NoticeContext';
 
-function Trigger({ message }: { message: string }) {
+function Trigger({ message, title }: { message: string; title?: string }) {
   const { notify } = useNotice();
   return (
-    <button type="button" onClick={() => notify(message)}>
+    <button type="button" onClick={() => notify(message, title)}>
       Do it
     </button>
   );
 }
 
 describe('NoticeProvider', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('announces a success message and hides it after a few seconds', () => {
-    vi.useFakeTimers();
-    render(
-      <NoticeProvider>
-        <Trigger message="AST-1 returned." />
-      </NoticeProvider>,
-    );
-    act(() => screen.getByRole('button', { name: 'Do it' }).click());
-    expect(screen.getByRole('status')).toHaveTextContent('AST-1 returned.');
-
-    act(() => vi.advanceTimersByTime(5000));
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
-  });
-
-  it('can be dismissed straight away', async () => {
+  it('shows a success popup with the action title and message', async () => {
     const user = userEvent.setup();
     render(
       <NoticeProvider>
-        <Trigger message="Vendor Acme added." />
+        <Trigger message="AST-1 is now available." title="Asset returned" />
       </NoticeProvider>,
     );
     await user.click(screen.getByRole('button', { name: 'Do it' }));
-    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    const dialog = screen.getByRole('dialog', { name: 'Asset returned' });
+    expect(dialog).toHaveTextContent('AST-1 is now available.');
+  });
+
+  it('can be dismissed with Done', async () => {
+    const user = userEvent.setup();
+    render(
+      <NoticeProvider>
+        <Trigger message="Vendor Acme added." title="Vendor registered" />
+      </NoticeProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Do it' }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByText('Vendor Acme added.')).not.toBeInTheDocument();
   });
 

@@ -84,6 +84,7 @@ export default function Returns() {
           saved.missing_accessories,
           saved.unexpected_accessories,
         )}`.trim(),
+        'Asset returned',
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');

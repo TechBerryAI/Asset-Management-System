@@ -1,4 +1,4 @@
-﻿@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=IBM+Plex+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=IBM+Plex+Mono:wght@400;500&display=swap');
 
 :root {
   --bg: #c9e7f2;
@@ -249,6 +249,116 @@ textarea {
 .section-tabs a.active {
   color: var(--ink);
   border-bottom-color: var(--brand-strong);
+}
+
+.server-room-modal {
+  width: min(36rem, calc(100vw - 2rem));
+  overflow: auto;
+}
+
+.server-room-picker {
+  display: grid;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  min-height: 8.5rem;
+  max-height: 12rem;
+  overflow: auto;
+  margin: 0.75rem 0 0.25rem;
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.modal .server-room-choice {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.4rem 0.45rem;
+  border-radius: 0.4rem;
+}
+
+.server-room-choice:hover {
+  background: var(--panel-soft, #f4f8fb);
+}
+
+.server-room-choice-copy {
+  display: grid;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.server-room-selected {
+  margin: 0.7rem 0 0;
+}
+
+.server-room-use-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin: 0.15rem 0 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.server-room-use-choice legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+
+.modal .server-room-use-choice label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.server-room-use {
+  display: block;
+  width: 8.4rem;
+  min-width: 8.4rem;
+  max-width: 8.4rem;
+  padding: 0.28rem 0.4rem;
+}
+
+.assets-table.servers-table {
+  min-width: 1180px;
+  width: 100%;
+}
+
+.assets-table.servers-table th,
+.assets-table.servers-table td {
+  padding: 0.7rem 0.4rem;
+}
+
+.assets-table.servers-table th:nth-child(1),
+.assets-table.servers-table td:nth-child(1) {
+  width: 20%;
+}
+
+.assets-table.servers-table th:nth-child(7),
+.assets-table.servers-table td:nth-child(7) {
+  width: 9.2rem;
+  min-width: 9.2rem;
+  white-space: nowrap;
+}
+
+.assets-table.servers-table th:nth-child(8),
+.assets-table.servers-table td:nth-child(8) {
+  width: 12%;
+  min-width: 7.5rem;
+}
+
+.assets-table.servers-table .asset-primary,
+.assets-table.servers-table .asset-secondary {
+  white-space: normal;
+  overflow: visible;
+}
+
+.assets-table.servers-table .col-actions {
+  width: 128px;
 }
 
 .nav-link {
@@ -1332,7 +1442,7 @@ a.dash-feed-item:focus-visible {
 
 .employee-profile .detail-list,
 .vendor-profile .detail-list {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.85rem 1.25rem;
 }
 
@@ -1629,33 +1739,39 @@ table {
 
 .employees-table th:nth-child(1),
 .employees-table td:nth-child(1) {
-  width: 9%;
+  width: 8%;
 }
 
 .employees-table th:nth-child(2),
 .employees-table td:nth-child(2) {
-  width: 19%;
+  width: 16%;
 }
 
 .employees-table th:nth-child(3),
 .employees-table td:nth-child(3) {
-  width: 14%;
+  width: 12%;
 }
 
 .employees-table th:nth-child(4),
 .employees-table td:nth-child(4) {
-  width: 13%;
+  width: 16%;
   white-space: nowrap;
 }
 
 .employees-table th:nth-child(5),
 .employees-table td:nth-child(5) {
-  width: 15%;
+  width: 11%;
+  white-space: nowrap;
 }
 
 .employees-table th:nth-child(6),
 .employees-table td:nth-child(6) {
-  width: 9%;
+  width: 13%;
+}
+
+.employees-table th:nth-child(7),
+.employees-table td:nth-child(7) {
+  width: 8%;
   white-space: nowrap;
 }
 
@@ -3927,54 +4043,45 @@ label.checkbox {
   }
 }
 
-/* Success notice after an action (see notice/NoticeContext.tsx). Above modals. */
-.notice-region {
-  position: fixed;
-  right: 1.25rem;
-  bottom: 1.25rem;
+/* Success popup after an action (see notice/NoticeContext.tsx). Above other modals. */
+.notice-backdrop {
   z-index: 90;
-  max-width: min(420px, calc(100vw - 2rem));
-  pointer-events: none;
 }
 
-.notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  padding: 0.75rem 0.9rem;
-  border-radius: var(--radius-sm);
-  border-left: 4px solid var(--brand-strong);
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 12px 28px rgba(31, 63, 84, 0.18);
-  pointer-events: auto;
+.success-modal {
+  align-items: center;
+  text-align: center;
   animation: notice-in 160ms ease-out;
 }
 
-.notice span {
-  flex: 1;
-  line-height: 1.4;
+.success-modal-icon {
+  display: grid;
+  place-items: center;
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: 999px;
+  background: #e7f4ec;
+  color: #1f7a45;
 }
 
-.notice-close {
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 1.15rem;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0 0.15rem;
+.success-modal-icon svg {
+  width: 1.45rem;
+  height: 1.45rem;
 }
 
-.notice-close:hover,
-.notice-close:focus-visible {
-  color: var(--ink);
+.success-modal .form-actions {
+  justify-content: center;
+  width: 100%;
+}
+
+.success-modal .form-actions .btn {
+  min-width: 7.5rem;
 }
 
 @keyframes notice-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -3983,7 +4090,7 @@ label.checkbox {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notice {
+  .success-modal {
     animation: none;
   }
 }

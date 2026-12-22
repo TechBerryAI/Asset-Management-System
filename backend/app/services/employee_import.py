@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.core.identity import normalize_email
 from app.models.employee import Employee
+from app.services.locations import preferred_location
 
 _INVALID_EMAILS = {"", "not yet created", "none", "na", "n/a", "-"}
 _DATE_FORMATS = ("%d %b %Y", "%d %B %Y", "%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y")
@@ -95,7 +96,7 @@ def rows_from_workbook(path: Path) -> list[dict]:
                 "email": email[:255],
                 "department": (_clean(department) or "Technical")[:100],
                 "designation": (_clean(designation) or "Staff")[:100],
-                "location": (_clean(location) or "Techberry OFFICE")[:100],
+                "location": (preferred_location(location) or "Techberry OFFICE")[:100],
                 "joining_date": _parse_date(joining),
                 "status": "Active",
             }

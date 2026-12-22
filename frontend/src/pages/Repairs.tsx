@@ -118,7 +118,7 @@ export default function Repairs() {
       setDispatchCheck(null);
       setRepairVendor('');
       await load();
-      notify(`${created.asset_code} sent for repair.`);
+      notify(`${created.asset_code} sent for repair.`, 'Sent for repair');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     }
@@ -148,7 +148,7 @@ export default function Repairs() {
       });
       setEditRepair(null);
       await load();
-      notify(`Repair details for ${editRepair.asset_code} saved.`);
+      notify(`Repair details for ${editRepair.asset_code} saved.`, 'Repair updated');
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Failed');
     }
@@ -213,7 +213,10 @@ export default function Repairs() {
       });
       closeModals();
       await load();
-      notify(`Repair for ${completing.asset_code} completed. ${whereItWent(restoreChoice(fd, completing))}`);
+      notify(
+        `Repair for ${completing.asset_code} completed. ${whereItWent(restoreChoice(fd, completing))}`,
+        'Repair completed',
+      );
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Failed');
     }
@@ -240,7 +243,10 @@ export default function Repairs() {
       });
       closeModals();
       await load();
-      notify(`Repair for ${cancelling.asset_code} cancelled. ${whereItWent(restoreChoice(fd, cancelling))}`);
+      notify(
+        `Repair for ${cancelling.asset_code} cancelled. ${whereItWent(restoreChoice(fd, cancelling))}`,
+        'Repair cancelled',
+      );
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Failed');
     }

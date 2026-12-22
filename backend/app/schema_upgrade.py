@@ -24,9 +24,12 @@ PATCH_FILES = (
     "default_useful_life.sql",
     "default_useful_life_v2.sql",
     "health_tracking.sql",
+    "rename_poe_switch.sql",
     "repair_cancellation.sql",
     "user_token_version.sql",
     "photo_override_history.sql",
+    "server_room_history.sql",
+    "server_room_in_use.sql",
 )
 
 

@@ -9,6 +9,7 @@ import type { EmployeeDetail as EmployeeDetailType, SoftwareAllocation } from '.
 import ModuleLink from '../components/ModuleLink';
 import { useAuth } from '../auth/AuthContext';
 import { ALLOCATION_TARGET_LABELS } from '../software';
+import { workDeviceLabel } from '../workDevice';
 
 export default function EmployeeDetail() {
   const { id } = useParams();
@@ -85,12 +86,31 @@ export default function EmployeeDetail() {
                 <StatusBadge status={emp.status} />
               </dd>
             </div>
+            <div>
+              <dt>Work device</dt>
+              <dd>
+                {emp.work_device ? (
+                  <StatusBadge status={emp.work_device} label={workDeviceLabel(emp.work_device)} />
+                ) : (
+                  '—'
+                )}
+              </dd>
+            </div>
           </dl>
         </section>
         <section className="panel">
           <h2>Assigned assets</h2>
+          {emp.work_device === 'PERSONAL' || emp.work_device === 'CLIENT' ? (
+            <p className="muted">
+              {emp.work_device === 'PERSONAL'
+                ? 'This employee uses a personal laptop. It is not company inventory.'
+                : 'This employee was given a device by the client company. It is not company inventory.'}
+            </p>
+          ) : null}
           {emp.assigned_assets.length === 0 ? (
-            <p className="muted">No assets currently assigned.</p>
+            emp.work_device === 'PERSONAL' || emp.work_device === 'CLIENT' ? null : (
+              <p className="muted">No assets currently assigned.</p>
+            )
           ) : (
             <table className="employee-assets-table">
               <thead>

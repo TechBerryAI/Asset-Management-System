@@ -29,7 +29,7 @@ BEGIN
         WHERE code IN (
             'PWRCABLE', 'HDMITV', 'R45', 'DLINKCAT', 'NETCABLE', 'VGA',
             'ADAPTER', 'CHARGE', 'PS2PIN', 'PS3PIN', 'PSUGEN', 'PSU',
-            'MSOFFPP', 'WIN10PRO', 'DOORLOCK', 'CART2PK', 'TVFITBOX', 'POPESW'
+            'MSOFFPP', 'WIN10PRO', 'DOORLOCK', 'CART2PK', 'TVFITBOX', 'POESW'
         );
 
         INSERT INTO data_patches (name) VALUES ('consumables_untracked_v1');

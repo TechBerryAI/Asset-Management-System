@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from sqlalchemy import func, or_
+from sqlalchemy import Integer, cast, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
@@ -26,6 +26,7 @@ from app.schemas.asset import (
     AssetTypeOut,
     AssetTypeUpdate,
     AssetUpdate,
+    ServerRoomUpdate,
     AttachmentOut,
     CurrentAssignmentOut,
     HistoryOut,
@@ -43,6 +44,7 @@ from app.services.assignment_support import holder_code, holder_name, member_out
 from app.services.attachments import delete_attachment, load_attachment, save_attachment
 from app.services.audit_trail import jsonable, log_event
 from app.services.employees import canonical_location
+from app.services.locations import SERVER_ROOM_LOCATION, sync_asset_to_holder
 from app.services.codes import next_asset_code, resolve_or_create_asset_type
 from app.services.history import append_history
 from app.services.invoice_import import source_invoice
@@ -89,6 +91,8 @@ def _serialize_list_item(
         status=asset.status,
         condition=asset.condition,
         location=asset.location,
+        in_server_room=bool(asset.in_server_room),
+        server_room_in_use=bool(asset.server_room_in_use),
         purchase_date=asset.purchase_date,
         warranty_expiry_date=asset.warranty_expiry_date,
         warranty_status=warranty_status(asset.warranty_expiry_date),
@@ -192,6 +196,8 @@ def list_assets(
     q: str | None = Query(None),
     status: str | None = None,
     asset_type_id: int | None = None,
+    # Laptop and desktop share one number series; this lists both in that order.
+    computers: bool = False,
     vendor_id: int | None = None,
     employee_id: int | None = None,
     department: str | None = None,
@@ -202,6 +208,7 @@ def list_assets(
     health: str | None = None,
     # Only assets whose serial number has not been recorded yet (stock-count assets).
     no_serial: bool = False,
+    server_room: bool = False,
     db: Session = Depends(get_db),
     _: User = Depends(require_read_or_write("assets", "assignments", "returns", "repairs")),
 ):
@@ -277,7 +284,13 @@ def list_assets(
         query = query.filter(or_(*filters))
     if status:
         query = query.filter(Asset.status == status)
-    if asset_type_id:
+    if computers:
+        computer_type_ids = [
+            row[0]
+            for row in db.query(AssetType.id).filter(AssetType.code.in_(("LAPTOP", "DESKTOP"))).all()
+        ]
+        query = query.filter(Asset.asset_type_id.in_(computer_type_ids or [-1]))
+    elif asset_type_id:
         query = query.filter(Asset.asset_type_id == asset_type_id)
     if vendor_id:
         query = query.filter(Asset.vendor_id == vendor_id)
@@ -287,6 +300,8 @@ def list_assets(
         query = query.filter(Asset.brand.ilike(f"%{brand}%"))
     if no_serial:
         query = query.filter(Asset.serial_number.is_(None))
+    if server_room:
+        query = query.filter(Asset.in_server_room.is_(True))
     if purchase_date_from:
         query = query.filter(Asset.purchase_date >= purchase_date_from)
     if purchase_date_to:
@@ -312,7 +327,11 @@ def list_assets(
             )
         query = query.filter(Asset.id.in_(asn_q))
 
-    assets = query.order_by(Asset.asset_code).all()
+    if computers:
+        trailing_number = cast(func.substring(Asset.asset_code, r"([0-9]+)$"), Integer)
+        assets = query.order_by(trailing_number, Asset.id).all()
+    else:
+        assets = query.order_by(Asset.asset_code).all()
     health_map = build_health_map(db, assets)
     if health_filter:
         assets = [a for a in assets if health_map[a.id].status == health_filter]
@@ -404,6 +423,96 @@ def create_asset(
     asset_id = asset.id
     sync_asset_health(db, [asset_id], performed_by=performed_by)
     return get_asset(asset_id, db, current_user)
+
+
+@router.post("/server-room", response_model=list[AssetListItem])
+def update_server_room(
+    body: ServerRoomUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_write("assets")),
+):
+    ids = list(dict.fromkeys(body.asset_ids))
+    if not ids:
+        raise HTTPException(status_code=400, detail="Select at least one asset")
+    assets = (
+        db.query(Asset)
+        .options(joinedload(Asset.asset_type), joinedload(Asset.vendor))
+        .filter(Asset.id.in_(ids))
+        .all()
+    )
+    found = {asset.id: asset for asset in assets}
+    missing = [asset_id for asset_id in ids if asset_id not in found]
+    if missing:
+        raise HTTPException(status_code=404, detail="Asset not found")
+
+    performed_by = current_user.full_name
+    for asset_id in ids:
+        asset = found[asset_id]
+        if body.assigned:
+            if asset.status in {"DUMPED", "LOST"}:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{asset.asset_code} cannot be placed in the server room while it is {asset.status.replace('_', ' ').lower()}",
+                )
+            in_use = True if body.in_use is None else body.in_use
+            if asset.in_server_room:
+                if body.in_use is None or asset.server_room_in_use == in_use:
+                    continue
+                asset.server_room_in_use = in_use
+                append_history(
+                    db,
+                    asset_id=asset.id,
+                    action="UPDATED",
+                    description=f"Server room usage set to {'In use' if in_use else 'Not in use'}",
+                    performed_by=performed_by,
+                )
+                continue
+            asset.in_server_room = True
+            asset.server_room_in_use = in_use
+            asset.location = SERVER_ROOM_LOCATION
+            append_history(
+                db,
+                asset_id=asset.id,
+                action="SERVER_ROOM_ASSIGNED",
+                description=f"Assigned to the server room as {'In use' if in_use else 'Not in use'}",
+                performed_by=performed_by,
+            )
+        else:
+            if not asset.in_server_room:
+                continue
+            asset.in_server_room = False
+            asset.server_room_in_use = False
+            if (asset.location or "").strip() == SERVER_ROOM_LOCATION:
+                asset.location = None
+            sync_asset_to_holder(db, asset)
+            append_history(
+                db,
+                asset_id=asset.id,
+                action="SERVER_ROOM_REMOVED",
+                description="Returned from the server room",
+                performed_by=performed_by,
+            )
+    db.commit()
+
+    refreshed = (
+        db.query(Asset)
+        .options(joinedload(Asset.asset_type), joinedload(Asset.vendor))
+        .filter(Asset.id.in_(ids))
+        .all()
+    )
+    health_map = build_health_map(db, refreshed)
+    current = _open_assignments(db, ids)
+    in_use = assets_in_use(db, refreshed)
+    by_id = {asset.id: asset for asset in refreshed}
+    return [
+        _serialize_list_item(
+            by_id[asset_id],
+            current.get(asset_id),
+            health_map[asset_id],
+            can_delete=asset_id not in in_use,
+        )
+        for asset_id in ids
+    ]
 
 
 @router.get("/{asset_id}/health", response_model=AssetHealthOut)
@@ -507,6 +616,8 @@ def get_asset(
         in_service_date=asset.in_service_date,
         manufacturing_date=asset.manufacturing_date,
         location=asset.location,
+        in_server_room=bool(asset.in_server_room),
+        server_room_in_use=bool(asset.server_room_in_use),
         status=asset.status,
         condition=asset.condition,
         notes=asset.notes,

@@ -45,7 +45,7 @@ ASSET_TYPES = [
     ("PSUGEN", "POWER SUPPLY ()"),
     ("MOUSE", "mouse"),
     ("SPKTV", "speaker (tv)"),
-    ("POPESW", "pope switch"),
+    ("POESW", "PoE Switch"),
     ("MSOFFPP", "Mircosoft office pp"),
     ("LAPBATT", "laptop battery"),
     ("PSU", "power supply"),
@@ -119,7 +119,7 @@ DEFAULT_UNTRACKED_TYPES = frozenset(
         "DOORLOCK",
         "CART2PK",
         "TVFITBOX",
-        "POPESW",
+        "POESW",
     }
 )
 
@@ -206,12 +206,33 @@ def _ensure_first_admin(db: Session, email: str, password: str) -> None:
         )
 
 
+def _correct_poe_switch_type(db: Session) -> None:
+    """Stock records stored this type as pope switch / POPESW."""
+    misspelled = db.query(AssetType).filter(AssetType.code == "POPESW").first()
+    correct = db.query(AssetType).filter(AssetType.code == "POESW").first()
+    if misspelled is not None and correct is None:
+        misspelled.code = "POESW"
+        misspelled.name = "PoE Switch"
+        correct = misspelled
+    elif misspelled is not None and correct is not None:
+        db.query(Asset).filter(Asset.asset_type_id == misspelled.id).update(
+            {Asset.asset_type_id: correct.id},
+            synchronize_session=False,
+        )
+        misspelled.is_active = False
+    if correct is not None and correct.name.strip().lower() in {"pope switch", "poe switch"}:
+        correct.name = "PoE Switch"
+
+
 def run_seed(db: Session, with_demo: bool | None = None) -> None:
     settings = get_settings()
     if with_demo is None:
         with_demo = settings.seed_demo_data
 
     _ensure_first_admin(db, settings.admin_email, settings.admin_password)
+
+    _correct_poe_switch_type(db)
+    db.flush()
 
     for code, name in ASSET_TYPES:
         if not db.query(AssetType).filter(AssetType.code == code).first():

@@ -20,3 +20,6 @@ def test_format_asset_type_name_title_case_and_acronyms():
     assert format_asset_type_name("windows 10 pro") == "Windows 10 Pro"
     assert format_asset_type_name("Laptop") == "Laptop"
     assert format_asset_type_name("Desktop") == "Desktop"
+    assert format_asset_type_name("PoE Switch") == "PoE Switch"
+    assert format_asset_type_name("POE Switch") == "PoE Switch"
+    assert format_asset_type_name("poe switch") == "PoE Switch"

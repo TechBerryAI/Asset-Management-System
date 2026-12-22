@@ -66,7 +66,7 @@ describe('Settings password change', () => {
     await user.type(next, 'NewPass456!');
     await user.click(screen.getByRole('button', { name: 'Update password' }));
 
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Password changed.'));
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('Password changed.'));
     expect(mockedChange).toHaveBeenCalledWith('OldPass123!', 'NewPass456!');
     expect(current).toHaveValue('');
     expect(next).toHaveValue('');

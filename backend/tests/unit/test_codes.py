@@ -38,6 +38,46 @@ def test_next_asset_code_uses_type_prefix(db: Session, asset_type_laptop: AssetT
 
 
 @pytest.mark.unit
+def test_laptop_and_desktop_share_one_asset_number_series(db: Session):
+    laptop = AssetType(code="LAPTOP", name="Laptop", is_active=True)
+    desktop = AssetType(code="DESKTOP", name="Desktop", is_active=True)
+    monitor = AssetType(code="MONITOR", name="monitor", is_active=True)
+    db.add_all([laptop, desktop, monitor])
+    db.commit()
+
+    first = next_asset_code(db, laptop)
+    assert first == "AST-LAPTOP-00001"
+    db.add(
+        Asset(
+            asset_code=first,
+            asset_type_id=laptop.id,
+            brand="Dell",
+            model="Latitude",
+            status="AVAILABLE",
+            condition="New",
+        )
+    )
+    db.commit()
+
+    second = next_asset_code(db, desktop)
+    assert second == "AST-DESKTOP-00002"
+    db.add(
+        Asset(
+            asset_code=second,
+            asset_type_id=desktop.id,
+            brand="Dell",
+            model="Optiplex",
+            status="AVAILABLE",
+            condition="New",
+        )
+    )
+    db.commit()
+
+    assert next_asset_code(db, laptop) == "AST-LAPTOP-00003"
+    assert next_asset_code(db, monitor) == "AST-MONITOR-00001"
+
+
+@pytest.mark.unit
 def test_next_asset_code_follows_highest_after_a_delete(
     db: Session, asset_type_laptop: AssetType
 ):

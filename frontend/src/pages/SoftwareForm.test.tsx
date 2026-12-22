@@ -202,7 +202,7 @@ describe('SoftwareForm assign to', () => {
 
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/software/7'));
     expect(posts(calls)).toHaveLength(3);
-    expect(screen.getByRole('status')).toHaveTextContent('Claude Team added, but it was not assigned: Not enough seats');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Claude Team added, but it was not assigned: Not enough seats');
   });
 
   it('explains when the user cannot see employees, and still saves the software', async () => {

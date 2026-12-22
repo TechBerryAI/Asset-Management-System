@@ -36,8 +36,13 @@ const ACRONYMS = new Set([
   'WIFI',
 ]);
 
+const DISPLAY_WORDS: Record<string, string> = {
+  POE: 'PoE',
+};
+
 function formatWord(word: string) {
   const upper = word.toUpperCase();
+  if (DISPLAY_WORDS[upper]) return DISPLAY_WORDS[upper];
   if (ACRONYMS.has(upper)) return upper;
   if (/^\d+$/.test(word)) return word;
   if (/^\d+v$/i.test(word)) return `${word.slice(0, -1)}V`;
