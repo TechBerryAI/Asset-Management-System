@@ -48,7 +48,7 @@ def test_built_frontend_is_served_with_a_content_policy(tmp_path: Path):
     assert page.status_code == 200
     assert "<title>App</title>" in page.text
     assert page.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
-    assert "basemaps.cartocdn.com" in page.headers["content-security-policy"]
+    assert "tiles.openfreemap.org" in page.headers["content-security-policy"]
 
     script = site.get("/assets/app.js")
     assert script.status_code == 200
