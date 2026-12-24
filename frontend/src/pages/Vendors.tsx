@@ -136,7 +136,10 @@ export default function Vendors() {
       }
       closeForm();
       await load();
-      notify(wasEditing ? `Changes to ${label} saved.` : `Vendor ${label} added.`);
+      notify(
+        wasEditing ? `Changes to ${label} saved.` : `${label} is now on the vendor register.`,
+        wasEditing ? 'Vendor updated' : 'Vendor registered',
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     }
@@ -167,7 +170,7 @@ export default function Vendors() {
       const removed = pendingDelete.name;
       setPendingDelete(null);
       await load();
-      notify(`Vendor ${removed} removed.`);
+      notify(`${removed} was removed from the vendor register.`, 'Vendor removed');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
       setPendingDelete(null);

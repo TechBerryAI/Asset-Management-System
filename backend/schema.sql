@@ -125,12 +125,16 @@ CREATE TABLE employees (
     location       VARCHAR(100) NOT NULL,
     joining_date   DATE         NULL,
     status         VARCHAR(50)  NOT NULL DEFAULT 'Active',
+    work_device    VARCHAR(20)  NULL,
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
 
     CONSTRAINT uq_employees_code UNIQUE (employee_code),
     CONSTRAINT uq_employees_email UNIQUE (email),
     CONSTRAINT ck_employees_status CHECK (status IN ('Active', 'Inactive')),
+    CONSTRAINT ck_employees_work_device CHECK (
+        work_device IS NULL OR work_device IN ('PERSONAL', 'CLIENT', 'COMPANY')
+    ),
     CONSTRAINT ck_employees_email_format CHECK (position('@' IN email) > 1),
     CONSTRAINT ck_employees_email_lowercase CHECK (email = lower(email))
 );
@@ -146,6 +150,7 @@ FOR EACH ROW EXECUTE PROCEDURE set_updated_at();
 
 COMMENT ON TABLE employees IS 'Staff who can hold company assets.';
 COMMENT ON COLUMN employees.status IS 'Active employees can receive new assignments.';
+COMMENT ON COLUMN employees.work_device IS 'PERSONAL, CLIENT, or COMPANY. Personal and client devices are not company inventory.';
 
 -- =============================================================================
 -- 3) VENDORS
@@ -279,6 +284,8 @@ CREATE TABLE assets (
     in_service_date DATE           NULL,
     manufacturing_date DATE        NULL,
     location        VARCHAR(100)   NULL,
+    in_server_room  BOOLEAN        NOT NULL DEFAULT FALSE,
+    server_room_in_use BOOLEAN     NOT NULL DEFAULT FALSE,
     status          VARCHAR(50)    NOT NULL DEFAULT 'AVAILABLE',
     condition       VARCHAR(50)    NOT NULL DEFAULT 'New',
     notes           TEXT           NULL,
@@ -350,6 +357,10 @@ COMMENT ON COLUMN assets.in_service_date IS
     'When a non-computer asset was installed or put into use. Preferred age date for those types.';
 COMMENT ON COLUMN assets.manufacturing_date IS
     'Supporting manufacture date. Not used to calculate operational age.';
+COMMENT ON COLUMN assets.in_server_room IS
+    'True when the asset is kept in the server room and listed in the Servers section.';
+COMMENT ON COLUMN assets.server_room_in_use IS
+    'True when a server-room asset is currently in use. False means not in use.';
 
 -- =============================================================================
 -- 5b) ASSET ATTACHMENTS (bills and warranty cards)
@@ -616,7 +627,10 @@ CREATE TABLE asset_history (
             'LOST',
             'FOUND',
             'UPDATED',
-            'HEALTH_CHANGED'
+            'HEALTH_CHANGED',
+            'PHOTO_OVERRIDE',
+            'SERVER_ROOM_ASSIGNED',
+            'SERVER_ROOM_REMOVED'
         )
     )
 );
@@ -780,6 +794,7 @@ $$ LANGUAGE plpgsql;
 CREATE TABLE software_products (
     id                 SERIAL PRIMARY KEY,
     name               VARCHAR(255) NOT NULL,
+    version            VARCHAR(100) NULL,
     vendor_id          INTEGER      NULL,
     category           VARCHAR(100) NULL,
     software_type      VARCHAR(100) NULL,

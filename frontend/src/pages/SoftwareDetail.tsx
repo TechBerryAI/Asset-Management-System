@@ -436,7 +436,7 @@ export default function SoftwareDetail() {
     <div>
       <PageHeader
         title={product.name}
-        subtitle={[product.category, product.software_type].filter(Boolean).join(' · ') || undefined}
+        subtitle={[product.category, product.software_type, product.version].filter(Boolean).join(' · ') || undefined}
         actions={
           <>
             {canEdit && !archived ? (
@@ -546,6 +546,7 @@ export default function SoftwareDetail() {
           </div>
         </header>
         <dl className="info-tiles">
+          <Fact label="Software version">{product.version || '—'}</Fact>
           <Fact label="Category">{product.category || '—'}</Fact>
           <Fact label="Software type">{product.software_type || '—'}</Fact>
           {/* Owner is no longer set from the form; it shows only for software saved with one earlier. */}

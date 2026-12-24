@@ -119,6 +119,15 @@ def _history(
                 "previous_amount": _json(previous) if previous is not None else None,
             }
         },
+        field_changes=[
+            {
+                "entity": "usage_entry",
+                "id": sub.id,
+                "field": "amount",
+                "old": _json(previous) if previous is not None else None,
+                "new": _json(amount) if amount is not None else None,
+            }
+        ],
     )
 
 

@@ -59,6 +59,50 @@ def test_create_valid_asset_successfully(
 
 
 @pytest.mark.integration
+def test_laptop_then_desktop_share_the_next_asset_number(
+    client: TestClient, auth_headers: dict, vendor_a: Vendor, db: Session
+):
+    laptop = AssetType(code="LAPTOP", name="Laptop", is_active=True)
+    desktop = AssetType(code="DESKTOP", name="Desktop", is_active=True)
+    db.add_all([laptop, desktop])
+    db.commit()
+
+    first = client.post(
+        "/api/assets",
+        headers=auth_headers,
+        json={
+            "asset_type_id": laptop.id,
+            "vendor_id": vendor_a.id,
+            "brand": "Dell",
+            "model": "Latitude",
+            "serial_number": "SN-SHARE-LAP",
+        },
+    )
+    assert first.status_code == 201, first.text
+    assert first.json()["asset_code"] == "AST-LAPTOP-00001"
+
+    second = client.post(
+        "/api/assets",
+        headers=auth_headers,
+        json={
+            "asset_type_id": desktop.id,
+            "vendor_id": vendor_a.id,
+            "brand": "Dell",
+            "model": "Optiplex",
+            "serial_number": "SN-SHARE-DSK",
+        },
+    )
+    assert second.status_code == 201, second.text
+    assert second.json()["asset_code"] == "AST-DESKTOP-00002"
+
+    listed = client.get("/api/assets?computers=true", headers=auth_headers)
+    assert listed.status_code == 200, listed.text
+    codes = [row["asset_code"] for row in listed.json()]
+    assert codes == ["AST-LAPTOP-00001", "AST-DESKTOP-00002"]
+    assert all(row["asset_type_code"] in {"LAPTOP", "DESKTOP"} for row in listed.json())
+
+
+@pytest.mark.integration
 def test_duplicate_serial_number_is_rejected(
     client: TestClient,
     auth_headers: dict,
@@ -646,3 +690,61 @@ def test_a_missing_serial_can_be_added_later_but_a_recorded_one_is_never_cleared
     assert cleared.json()["detail"] == "Serial number is required"
     db.expire_all()
     assert db.get(Asset, pending.id).serial_number == "MS-123"
+
+
+@pytest.mark.integration
+def test_assets_can_be_assigned_to_the_server_room_and_listed_there(
+    client: TestClient, auth_headers: dict, available_asset: Asset, db: Session
+):
+    assigned = client.post(
+        "/api/assets/server-room",
+        headers=auth_headers,
+        json={"asset_ids": [available_asset.id], "assigned": True, "in_use": False},
+    )
+    assert assigned.status_code == 200, assigned.text
+    assert assigned.json()[0]["in_server_room"] is True
+    assert assigned.json()[0]["server_room_in_use"] is False
+    assert assigned.json()[0]["location"] == "Server Room"
+
+    marked = client.post(
+        "/api/assets/server-room",
+        headers=auth_headers,
+        json={"asset_ids": [available_asset.id], "assigned": True, "in_use": True},
+    )
+    assert marked.status_code == 200, marked.text
+    assert marked.json()[0]["server_room_in_use"] is True
+    db.expire_all()
+    assert (
+        db.query(AssetHistory)
+        .filter(AssetHistory.asset_id == available_asset.id, AssetHistory.action == "SERVER_ROOM_ASSIGNED")
+        .count()
+        == 1
+    )
+
+    listed = client.get("/api/assets?server_room=true", headers=auth_headers)
+    assert listed.status_code == 200, listed.text
+    assert [row["id"] for row in listed.json()] == [available_asset.id]
+
+    detail = client.get(f"/api/assets/{available_asset.id}", headers=auth_headers)
+    assert detail.status_code == 200
+    assert detail.json()["in_server_room"] is True
+    assert detail.json()["server_room_in_use"] is True
+    assert detail.json()["location"] == "Server Room"
+
+    removed = client.post(
+        "/api/assets/server-room",
+        headers=auth_headers,
+        json={"asset_ids": [available_asset.id], "assigned": False},
+    )
+    assert removed.status_code == 200, removed.text
+    assert removed.json()[0]["in_server_room"] is False
+    assert removed.json()[0]["server_room_in_use"] is False
+    db.expire_all()
+    assert db.get(Asset, available_asset.id).in_server_room is False
+    assert db.get(Asset, available_asset.id).server_room_in_use is False
+    assert (
+        db.query(AssetHistory)
+        .filter(AssetHistory.asset_id == available_asset.id, AssetHistory.action == "SERVER_ROOM_REMOVED")
+        .count()
+        == 1
+    )

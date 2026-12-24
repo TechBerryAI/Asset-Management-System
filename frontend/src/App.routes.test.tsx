@@ -95,7 +95,7 @@ const LANDING: Record<ModuleKey, [string, string]> = {
 
 /** Every address in the app, old ones included. */
 const ADDRESSES = [
-  '/', '/assets', '/assets/new', '/assets/new?from=invoice', '/assets/invoices', '/assets/invoices/3', '/assets/5',
+  '/', '/assets', '/assets/servers', '/assets/new', '/assets/new?from=invoice', '/assets/invoices', '/assets/invoices/3', '/assets/5',
   '/assets/5/edit', '/software', '/software/ai-spend', '/software/new', '/software/2', '/software/2/edit',
   '/assignments', '/returns', '/repairs', '/tickets', '/tickets/4', '/employees', '/employees/8', '/vendors',
   '/vendors/6', '/approvals', '/approvals/9', '/reports', '/audit', '/settings', '/settings?tab=email',

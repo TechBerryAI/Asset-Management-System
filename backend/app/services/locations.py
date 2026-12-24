@@ -12,13 +12,30 @@ def clean_location(value: str | None) -> str:
     return " ".join((value or "").split())
 
 
+# Older spellings that should land on the site name already in use.
+LOCATION_ALIASES = {
+    "mahape": "Mahape-Onsite",
+    "techberry": "Techberry OFFICE",
+    "techberry infotech": "Techberry OFFICE",
+    "techberry office": "Techberry OFFICE",
+}
+
+
+def preferred_location(value: str | None) -> str:
+    """Collapse spaces and map a retired site name onto the remaining one."""
+    cleaned = clean_location(value)
+    if not cleaned:
+        return cleaned
+    return LOCATION_ALIASES.get(cleaned.casefold(), cleaned)
+
+
 def holder_place(people: list[Employee]) -> str:
     """Distinct employee locations, in employee-name order."""
     ordered = sorted(people, key=lambda person: ((person.name or "").casefold(), person.id))
     places: list[str] = []
     seen: set[str] = set()
     for person in ordered:
-        text = clean_location(person.location)
+        text = preferred_location(person.location)
         key = text.casefold()
         if text and key not in seen:
             seen.add(key)
@@ -36,8 +53,13 @@ def people_for_assignment(asn: AssetAssignment | None) -> list[Employee]:
     return []
 
 
+SERVER_ROOM_LOCATION = "Server Room"
+
+
 def apply_holder_location(asset: Asset, people: list[Employee]) -> None:
     """Copy the employee's location onto the asset. Unassigned assets are left as they are."""
+    if asset.in_server_room:
+        return
     place = holder_place(people)
     if not place:
         return

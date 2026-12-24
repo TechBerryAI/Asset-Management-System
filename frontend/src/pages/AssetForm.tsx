@@ -885,7 +885,7 @@ export default function AssetForm() {
           ? { ...current, attachments: current.attachments.filter((row) => row.id !== attachment.id) }
           : current,
       );
-      notify(`${attachment.original_filename} removed.`);
+      notify(`${attachment.original_filename} removed.`, 'File removed');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to remove file');
     } finally {
@@ -961,7 +961,10 @@ export default function AssetForm() {
       try {
         await uploadPending(saved.id, pendingBills, 'BILL');
         await uploadPending(saved.id, pendingCards, 'WARRANTY_CARD');
-        notify(editingId ? `Changes to ${saved.asset_code} saved.` : `Asset ${saved.asset_code} added.`);
+        notify(
+          editingId ? `Changes to ${saved.asset_code} saved.` : `${saved.asset_code} is now in inventory.`,
+          editingId ? 'Asset updated' : 'Asset added',
+        );
         navigate(`/assets/${saved.id}`);
       } catch (uploadErr) {
         const message =

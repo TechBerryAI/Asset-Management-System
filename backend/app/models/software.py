@@ -71,6 +71,7 @@ class SoftwareProduct(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    version: Mapped[str | None] = mapped_column(String(100), nullable=True)
     vendor_id: Mapped[int | None] = mapped_column(
         ForeignKey("vendors.id"), nullable=True, index=True
     )

@@ -241,6 +241,56 @@ def test_employees_require_auth(client: TestClient):
     assert client.get("/api/employees").status_code == 401
 
 
+@pytest.mark.integration
+def test_employee_work_device_is_saved_and_listed(client: TestClient, auth_headers: dict):
+    created = client.post(
+        "/api/employees",
+        headers=auth_headers,
+        json={
+            "employee_code": "EMP710",
+            "name": "Personal User",
+            "email": "personal.user@company.com",
+            "department": "Operations",
+            "designation": "Executive",
+            "location": "Mahape-Onsite",
+            "work_device": "personal",
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["work_device"] == "PERSONAL"
+
+    listed = client.get("/api/employees", headers=auth_headers)
+    match = next(e for e in listed.json() if e["employee_code"] == "EMP710")
+    assert match["work_device"] == "PERSONAL"
+
+    updated = client.put(
+        f"/api/employees/{created.json()['id']}",
+        headers=auth_headers,
+        json={"work_device": "CLIENT"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["work_device"] == "CLIENT"
+
+    detail = client.get(f"/api/employees/{created.json()['id']}", headers=auth_headers)
+    assert detail.status_code == 200
+    assert detail.json()["work_device"] == "CLIENT"
+
+    bad = client.post(
+        "/api/employees",
+        headers=auth_headers,
+        json={
+            "employee_code": "EMP711",
+            "name": "Bad Device",
+            "email": "bad.device@company.com",
+            "department": "Operations",
+            "designation": "Executive",
+            "location": "Pune",
+            "work_device": "OWNED",
+        },
+    )
+    assert bad.status_code == 422
+
+
 def _employee(code: str, email: str, department: str, location: str, status: str = "Active") -> dict:
     return {
         "employee_code": code,
@@ -268,6 +318,45 @@ def test_department_and_location_reuse_the_existing_spelling(client: TestClient,
         f"/api/employees/{second.json()['id']}", headers=auth_headers, json={"department": "technical"}
     )
     assert updated.json()["department"] == "Technical"
+
+
+@pytest.mark.integration
+def test_retired_location_names_are_saved_as_the_remaining_site(client: TestClient, auth_headers: dict):
+    mahape = client.post(
+        "/api/employees", headers=auth_headers, json=_employee("EMP801", "mahape@c.com", "IT", "Mahape")
+    )
+    assert mahape.status_code == 201, mahape.text
+    assert mahape.json()["location"] == "Mahape-Onsite"
+
+    techberry = client.post(
+        "/api/employees", headers=auth_headers, json=_employee("EMP802", "tb@c.com", "IT", "TECHBERRY")
+    )
+    assert techberry.status_code == 201, techberry.text
+    assert techberry.json()["location"] == "Techberry OFFICE"
+
+    infotech = client.post(
+        "/api/employees",
+        headers=auth_headers,
+        json=_employee("EMP803", "infotech@c.com", "IT", "Techberry Infotech"),
+    )
+    assert infotech.status_code == 201, infotech.text
+    assert infotech.json()["location"] == "Techberry OFFICE"
+
+    client_site = client.post(
+        "/api/employees",
+        headers=auth_headers,
+        json=_employee("EMP804", "client@c.com", "IT", "Techberry OFFICE/CLIENT"),
+    )
+    assert client_site.status_code == 201, client_site.text
+    assert client_site.json()["location"] == "Techberry OFFICE/CLIENT"
+
+    updated = client.put(
+        f"/api/employees/{mahape.json()['id']}",
+        headers=auth_headers,
+        json={"location": "Techberry Infotech"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["location"] == "Techberry OFFICE"
 
 
 @pytest.mark.integration

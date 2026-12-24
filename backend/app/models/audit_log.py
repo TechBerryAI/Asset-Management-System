@@ -1,9 +1,13 @@
 """Permanent audit trail: who changed what, when, old -> new value, and why.
 
-Rows are append-only. The database refuses UPDATE and DELETE on this table
-(trigger trg_audit_log_no_update / trg_audit_log_no_delete), and the API has no
-endpoint that edits or removes a row. There is no foreign key to the records a
-row describes, so the trail outlives a record deleted by mistake.
+Rows are append-only for ordinary SQL. The database refuses UPDATE and DELETE
+on this table (trigger trg_audit_log_no_update / trg_audit_log_no_delete), and
+the API has no endpoint that edits or removes a row. A database owner can still
+TRUNCATE the table or disable the triggers: row triggers do not run for
+TRUNCATE, and a superuser can bypass them. There is no purge job. The selected
+retention period is five years; deleting or archiving rows still needs an
+approved operational policy. There is no foreign key to the records a row
+describes, so the trail outlives a record deleted by mistake.
 """
 
 from __future__ import annotations

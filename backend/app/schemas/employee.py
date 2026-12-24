@@ -2,6 +2,8 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+WORK_DEVICES = ("PERSONAL", "CLIENT", "COMPANY")
+
 
 def _collapse_text(value: object) -> object:
     if isinstance(value, str):
@@ -22,6 +24,19 @@ def _status(value: object) -> object:
     raise ValueError("Status must be Active or Inactive")
 
 
+def _work_device(value: object) -> object:
+    """PERSONAL, CLIENT, or COMPANY. Empty stays empty so older records can be filled in later."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        cleaned = value.strip().upper()
+        if not cleaned:
+            return None
+        if cleaned in WORK_DEVICES:
+            return cleaned
+    raise ValueError("Work device must be Using personal asset, Given by client company, or Company asset")
+
+
 class EmployeeBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     email: EmailStr
@@ -30,6 +45,7 @@ class EmployeeBase(BaseModel):
     location: str
     joining_date: date | None = None
     status: str = "Active"
+    work_device: str | None = None
 
     @field_validator("department", "location", mode="before")
     @classmethod
@@ -40,6 +56,11 @@ class EmployeeBase(BaseModel):
     @classmethod
     def clean_status(cls, value: object) -> object:
         return _status(value)
+
+    @field_validator("work_device", mode="before")
+    @classmethod
+    def clean_work_device(cls, value: object) -> object:
+        return _work_device(value)
 
 
 class EmployeeCreate(EmployeeBase):
@@ -55,6 +76,7 @@ class EmployeeUpdate(BaseModel):
     location: str | None = None
     joining_date: date | None = None
     status: str | None = None
+    work_device: str | None = None
 
     @field_validator("department", "location", mode="before")
     @classmethod
@@ -65,6 +87,11 @@ class EmployeeUpdate(BaseModel):
     @classmethod
     def clean_status(cls, value: object) -> object:
         return _status(value)
+
+    @field_validator("work_device", mode="before")
+    @classmethod
+    def clean_work_device(cls, value: object) -> object:
+        return _work_device(value)
 
 
 class EmployeeOut(EmployeeBase):

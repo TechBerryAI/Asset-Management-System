@@ -16,6 +16,7 @@ How it fits together
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -106,6 +107,12 @@ class _Action:
     obj: Any = None
     # Where the action came from when it happened (the commit may run later).
     source: str | None = None
+    # Field changes a service already knows (a model the hook does not track, or a bulk delete).
+    field_changes: list | None = None
+    # The person who started the work, snapshotted for a background job. A signed-in
+    # request still wins: these are used only when no token identifies the actor.
+    actor_user_id: int | None = None
+    actor_email: str | None = None
 
 
 @dataclass
@@ -144,6 +151,44 @@ def jsonable(value: Any) -> Any:
     if isinstance(value, (list, tuple, set)):
         return [jsonable(v) for v in value]
     return str(value)
+
+
+# A secret is a whole key, or a piece of one (smtp_password, api_key). Ordinary words that merely
+# contain those letters, such as "bypass", are left alone.
+_SECRET_KEY = re.compile(
+    r"(^|_)(pass(?:word|wd)?|pwd|secret|token|api[_-]?key|authorization)($|_)",
+    re.IGNORECASE,
+)
+REDACTED = "[hidden]"
+
+
+def _secret_key(key: object) -> bool:
+    return _SECRET_KEY.search(str(key)) is not None
+
+
+def redact_sensitive(value: Any) -> Any:
+    """A copy of an audit value with secret keys replaced. The stored row is not changed."""
+    if isinstance(value, dict):
+        return {key: REDACTED if _secret_key(key) else redact_sensitive(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [redact_sensitive(item) for item in value]
+    return value
+
+
+def redact_changes(changes: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for change in changes or []:
+        copied = dict(change)
+        if _secret_key(copied.get("field")):
+            if copied.get("old") not in (None, ""):
+                copied["old"] = REDACTED
+            if copied.get("new") not in (None, ""):
+                copied["new"] = REDACTED
+        else:
+            copied["old"] = redact_sensitive(copied.get("old"))
+            copied["new"] = redact_sensitive(copied.get("new"))
+        out.append(copied)
+    return out
 
 
 def _column_keys(obj: Any, spec: TrackSpec) -> list[str]:
@@ -273,7 +318,10 @@ def _build_rows(session: Session, state: _State, reason: str | None) -> list[Aud
                 action.entity_id = getattr(action.obj, "id", None)
             if action.scope[1] is None:
                 action.scope = (action.scope[0], action.entity_id)
-        group(action.scope).actions.append(action)
+        g = group(action.scope)
+        g.actions.append(action)
+        for change in action.field_changes or []:
+            g.changes.append(jsonable(change))
 
     for obj in state.created:
         spec = _spec_for(obj)
@@ -316,8 +364,8 @@ def _build_rows(session: Session, state: _State, reason: str | None) -> list[Aud
     if not groups:
         return []
 
-    actor_id, actor_name, actor_email = _actor(session)
-    commit_source = current_source() or ("web" if actor_email else "system")
+    token_id, token_name, token_email = _actor(session)
+    commit_source = current_source() or ("web" if token_email else "system")
     rows: list[AuditLog] = []
     for scope, g in groups.items():
         if not g.actions and not g.changes:
@@ -345,6 +393,19 @@ def _build_rows(session: Session, state: _State, reason: str | None) -> list[Aud
         row_reason = next((a.reason for a in g.actions if a.reason), None) or reason
         performed_by = next((a.performed_by for a in g.actions if a.performed_by), None)
         source = next((a.source for a in g.actions if a.source), None) or commit_source
+        # The signed-in account always identifies a web request. A background job can
+        # name the person who queued the work; that name is the one saved at the time.
+        if token_email:
+            actor_id, actor_name, actor_email = token_id, token_name or performed_by, token_email
+        else:
+            explicit = next((a for a in g.actions if a.actor_user_id is not None or a.actor_email), None)
+            if explicit is not None:
+                actor_id = explicit.actor_user_id
+                actor_email = explicit.actor_email
+                actor_name = performed_by or explicit.actor_email or "System"
+            else:
+                actor_id, actor_email = None, None
+                actor_name = performed_by or "System"
         rows.append(
             AuditLog(
                 entity_type=entity_type,
@@ -356,7 +417,7 @@ def _build_rows(session: Session, state: _State, reason: str | None) -> list[Aud
                 reason=row_reason,
                 details=details or None,
                 actor_user_id=actor_id,
-                actor_name=actor_name or performed_by or ("System" if not actor_email else actor_email),
+                actor_name=actor_name,
                 actor_email=actor_email,
                 source=source,
                 reference_no=next((a.reference_no for a in g.actions if a.reference_no), None),
@@ -398,6 +459,9 @@ def log_event(
     reference_no: str | None = None,
     performed_by: str | None = None,
     obj: Any = None,
+    field_changes: list[dict[str, Any]] | None = None,
+    actor_user_id: int | None = None,
+    actor_email: str | None = None,
 ) -> None:
     """Name the action this transaction performs. Written when the transaction commits.
 
@@ -420,6 +484,9 @@ def log_event(
             performed_by=performed_by,
             obj=obj,
             source=current_source(),
+            field_changes=list(field_changes) if field_changes else None,
+            actor_user_id=actor_user_id,
+            actor_email=actor_email,
         )
     )
 

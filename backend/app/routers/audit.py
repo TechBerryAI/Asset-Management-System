@@ -16,12 +16,14 @@ from app.models.asset import Asset
 from app.models.audit_log import AUDIT_SOURCES, AuditLog
 from app.models.user import User
 from app.routers.reports import _xlsx_response
-from app.schemas.audit_log import AuditFacets, AuditPage, AuditRecordOut
+from app.services.audit_trail import redact_changes, redact_sensitive
+from app.schemas.audit_log import AssetAuditHistory, AuditFacets, AuditPage, AuditRecordOut
 
 router = APIRouter(prefix="/api", tags=["audit"])
 
 IST = timezone(timedelta(hours=5, minutes=30))
 EXPORT_LIMIT = 50_000
+HISTORY_LIMIT = 2_000
 
 
 def ist_start(day: date) -> datetime:
@@ -46,9 +48,9 @@ def audit_out(row: AuditLog, codes: dict[int, str]) -> AuditRecordOut:
         asset_code=codes.get(row.asset_id) if row.asset_id else None,
         action=row.action,
         summary=row.summary,
-        changes=row.changes or [],
+        changes=redact_changes(row.changes),
         reason=row.reason,
-        details=row.details,
+        details=redact_sensitive(row.details) if row.details else None,
         actor_user_id=row.actor_user_id,
         actor_name=row.actor_name,
         actor_email=row.actor_email,
@@ -136,22 +138,23 @@ def _filters(
     }
 
 
-@router.get("/assets/{asset_id}/history", response_model=list[AuditRecordOut])
+@router.get("/assets/{asset_id}/history", response_model=AssetAuditHistory)
 def asset_audit_history(
     asset_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_read("assets")),
 ):
-    """Every audit record for one asset, newest first, with old -> new values."""
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.asset_id == asset_id)
-        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-        .limit(2000)
-        .all()
-    )
+    """Audit records for one asset, newest first. Older rows past the cap are omitted, and the response says so."""
+    query = db.query(AuditLog).filter(AuditLog.asset_id == asset_id)
+    total = query.count()
+    rows = query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(HISTORY_LIMIT).all()
     codes = asset_codes(db, rows)
-    return [audit_out(r, codes) for r in rows]
+    return AssetAuditHistory(
+        items=[audit_out(r, codes) for r in rows],
+        total=total,
+        limit=HISTORY_LIMIT,
+        truncated=total > HISTORY_LIMIT,
+    )
 
 
 @router.get("/audit-logs", response_model=AuditPage)
@@ -191,12 +194,9 @@ def export_audit_logs(
     db: Session = Depends(get_db),
     _: User = Depends(require_read("audit")),
 ):
-    rows = (
-        _filtered(db, **filters)
-        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-        .limit(EXPORT_LIMIT)
-        .all()
-    )
+    query = _filtered(db, **filters)
+    total = query.count()
+    rows = query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(EXPORT_LIMIT).all()
     codes = asset_codes(db, rows)
     headers = [
         "Time (IST)",
@@ -220,7 +220,7 @@ def export_audit_logs(
             r.entity_id if r.entity_id is not None else "",
             codes.get(r.asset_id, "") if r.asset_id else "",
             r.summary or "",
-            change_text(r.changes),
+            change_text(redact_changes(r.changes)),
             r.reason or "",
             r.actor_name or "",
             r.actor_email or "",
@@ -229,5 +229,26 @@ def export_audit_logs(
         ]
         for r in rows
     ]
+    if total > EXPORT_LIMIT:
+        omitted = total - EXPORT_LIMIT
+        data.append(
+            [
+                "",
+                "",
+                "",
+                "",
+                "",
+                (
+                    f"This export contains the {EXPORT_LIMIT:,} newest matching records. "
+                    f"{omitted:,} older matching records were not included."
+                ),
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+            ]
+        )
     stamp = datetime.now(IST).strftime("%Y-%m-%d")
     return _xlsx_response(f"audit-log-{stamp}.xlsx", "Audit log", headers, data)

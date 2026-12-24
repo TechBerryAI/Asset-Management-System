@@ -25,6 +25,9 @@ class Employee(Base):
     location: Mapped[str] = mapped_column(String(100), nullable=False)
     joining_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="Active")
+    # PERSONAL: employee uses their own laptop. CLIENT: a client company provided it.
+    # COMPANY: Techberry issued a company asset. Empty until someone records it.
+    work_device: Mapped[str | None] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

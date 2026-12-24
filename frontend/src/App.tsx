@@ -126,6 +126,14 @@ export default function App() {
             }
           />
           <Route
+            path="assets/servers"
+            element={
+              <ModuleRoute module="assets">
+                <Assets />
+              </ModuleRoute>
+            }
+          />
+          <Route
             path="assets/new"
             element={
               <ModuleRoute module="assets" write>

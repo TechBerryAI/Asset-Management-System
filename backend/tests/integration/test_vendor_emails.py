@@ -189,6 +189,16 @@ def test_two_reminders_then_escalation_and_a_reply_stops_them(
     assert root.escalated_at is not None
     assert mail.sent[-1]["to"] == ["it-admin@company.example.com"]
     assert "escalated" in mail.sent[-1]["subject"]
+    recorded = [
+        row for row in db.query(AuditLog).filter(AuditLog.asset_id == root.asset_id)
+        if row.action == "VENDOR_ESCALATED" or "VENDOR_ESCALATED" in ((row.details or {}).get("actions") or [])
+    ]
+    assert len(recorded) == 1
+    escalated = recorded[0]
+    assert escalated.actor_email == "admin@test.com"
+    assert escalated.source == "system"
+    assert escalated.details["processed_by"] == "system"
+    assert escalated.details["initiated_by_email"] == "admin@test.com"
 
 
 @pytest.mark.integration

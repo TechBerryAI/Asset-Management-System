@@ -17,6 +17,7 @@ from app.routers import (
     agent_device,
     ai_spend,
     map_tiles,
+    admin_access,
     approvals,
     assets,
     audit,
@@ -24,12 +25,14 @@ from app.routers import (
     dashboard,
     email,
     employees,
+    floor_map,
     inspections,
     invoices,
     lifecycle,
     reports,
     software,
     tickets,
+    user_manual,
     users,
     vendors,
 )
@@ -157,6 +160,9 @@ async def agent_auth_error_handler(_request: Request, exc: AgentAuthError):
 
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(user_manual.router)
+app.include_router(floor_map.router)
+app.include_router(admin_access.router)
 app.include_router(employees.router)
 app.include_router(vendors.router)
 app.include_router(assets.router)

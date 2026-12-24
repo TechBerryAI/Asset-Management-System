@@ -27,7 +27,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Inventory',
     items: [
-      { to: '/assets', label: 'Assets', modules: ['assets', 'invoices'] },
+      { to: '/assets', label: 'Assets/Servers', modules: ['assets', 'invoices'] },
       { to: '/software', label: 'Software/Application', modules: ['software', 'ai_spend'] },
     ],
   },
