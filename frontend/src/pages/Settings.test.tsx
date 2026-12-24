@@ -24,8 +24,6 @@ vi.mock('../auth/AuthContext', () => ({
       permissions: {},
     },
     isAdmin: auth.isAdmin,
-    // The Admin role or the IT Admin department may change the photo rules.
-    canManagePhotoRules: auth.isAdmin || auth.itAdmin,
   }),
 }));
 
@@ -92,22 +90,12 @@ describe('Settings sections', () => {
     auth.itAdmin = false;
   });
 
-  it('gives an IT Admin who is not an Admin the photo rules and nothing else', async () => {
+  it('does not give an IT Admin who is not an Admin any configuration tabs', () => {
     auth.itAdmin = true;
-    const user = userEvent.setup();
-    renderSettings();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Profile', 'Asset policies']);
-    await user.click(screen.getByRole('tab', { name: 'Asset policies' }));
-    expect(screen.getByTestId('workspace-panel')).toHaveTextContent('policies');
-    expect(screen.queryByRole('tab', { name: 'Users' })).toBeNull();
-    expect(screen.queryByTestId('accounts-panel')).toBeNull();
-  });
-
-  it('keeps the other configuration tabs out of reach of an IT Admin who is not an Admin', () => {
-    auth.itAdmin = true;
-    renderSettings('/settings?tab=email');
+    renderSettings('/settings?tab=approvals');
+    expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByTestId('workspace-panel')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Profile' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('accounts-panel')).toBeNull();
     expect(screen.getByLabelText('Current password')).toBeInTheDocument();
   });
 
@@ -115,29 +103,40 @@ describe('Settings sections', () => {
     auth.isAdmin = true;
     renderSettings();
     const tabs = screen.getAllByRole('tab').map((t) => t.textContent);
-    expect(tabs).toEqual(['Profile', 'Users', 'Approval rules', 'Asset policies', 'Email', 'Integrations']);
+    expect(tabs).toEqual(['Profile', 'Users', 'Approval rules']);
     expect(screen.getByRole('tab', { name: 'Profile' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: 'Asset policies' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Email' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Integrations' })).toBeNull();
   });
 
   it('opens the section named in the address, so other pages can link to it', () => {
     auth.isAdmin = true;
-    renderSettings('/settings?tab=integrations');
-    expect(screen.getByRole('tab', { name: 'Integrations' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('workspace-panel')).toHaveTextContent('integrations');
+    renderSettings('/settings?tab=approvals');
+    expect(screen.getByRole('tab', { name: 'Approval rules' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('workspace-panel')).toHaveTextContent('approvals');
+  });
+
+  it('falls back to Profile when the address names a removed section', () => {
+    auth.isAdmin = true;
+    renderSettings('/settings?tab=email');
+    expect(screen.getByRole('tab', { name: 'Profile' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('workspace-panel')).toBeNull();
+    expect(screen.getByLabelText('Current password')).toBeInTheDocument();
   });
 
   it('switches section when a tab is clicked', async () => {
     auth.isAdmin = true;
     const user = userEvent.setup();
     renderSettings();
-    await user.click(screen.getByRole('tab', { name: 'Asset policies' }));
-    expect(screen.getByTestId('workspace-panel')).toHaveTextContent('policies');
+    await user.click(screen.getByRole('tab', { name: 'Approval rules' }));
+    expect(screen.getByTestId('workspace-panel')).toHaveTextContent('approvals');
     await user.click(screen.getByRole('tab', { name: 'Users' }));
     expect(screen.getByTestId('accounts-panel')).toBeInTheDocument();
   });
 
   it('never shows configuration to someone who is not an Admin', () => {
-    renderSettings('/settings?tab=email');
+    renderSettings('/settings?tab=approvals');
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByTestId('workspace-panel')).toBeNull();
     expect(screen.getByLabelText('Current password')).toBeInTheDocument();

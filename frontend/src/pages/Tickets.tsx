@@ -17,7 +17,7 @@ type Tab = 'open' | 'match' | 'all';
 const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'CRITICAL'];
 
 export default function Tickets() {
-  const { canRead, canWrite, isAdmin } = useAuth();
+  const { canRead, canWrite } = useAuth();
   const { notify } = useNotice();
   const navigate = useNavigate();
   const canEdit = canWrite('tickets');
@@ -86,19 +86,11 @@ export default function Tickets() {
         title="Asset tickets"
         subtitle="Asset issues reported by employees in TasQBerry or raised here, matched to the asset they are about."
         actions={
-          <>
-            {isAdmin ? (
-              // Connection details are configuration, so they live in Settings.
-              <Link className="btn" to="/settings?tab=integrations">
-                Integration settings
-              </Link>
-            ) : null}
-            {canEdit ? (
-              <button type="button" className="btn primary" onClick={() => setShowForm(true)}>
-                New ticket
-              </button>
-            ) : null}
-          </>
+          canEdit ? (
+            <button type="button" className="btn primary" onClick={() => setShowForm(true)}>
+              New ticket
+            </button>
+          ) : undefined
         }
       />
       {error ? <div className="alert error">{error}</div> : null}

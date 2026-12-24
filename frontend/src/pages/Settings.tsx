@@ -19,19 +19,13 @@ const ADMIN_TABS: { key: Tab; label: string }[] = [
   ...WORKSPACE_SECTIONS,
 ];
 
-// An IT Admin who is not an Admin reaches the photo rules (Asset policies) and nothing else here.
-const PHOTO_RULE_TABS: { key: Tab; label: string }[] = [
-  { key: 'profile', label: 'Profile' },
-  ...WORKSPACE_SECTIONS.filter((section) => section.key === 'policies'),
-];
-
 export default function Settings() {
-  const { user, isAdmin, canManagePhotoRules } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { notify } = useNotice();
-  // The tab is in the address (?tab=email) so other pages can link straight to a section.
+  // The tab is in the address (?tab=approvals) so other pages can link straight to a section.
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab') as Tab | null;
-  const tabs = isAdmin ? ADMIN_TABS : canManagePhotoRules ? PHOTO_RULE_TABS : [];
+  const tabs = isAdmin ? ADMIN_TABS : [];
   const tab: Tab = requested && tabs.some((t) => t.key === requested) ? requested : 'profile';
   const setTab = (next: Tab) => setParams(next === 'profile' ? {} : { tab: next }, { replace: true });
   const [error, setError] = useState('');
@@ -65,13 +59,7 @@ export default function Settings() {
     <div>
       <PageHeader
         title="Settings"
-        subtitle={
-          isAdmin
-            ? 'Your account, users, and the rules the workspace runs on'
-            : canManagePhotoRules
-              ? 'Your account and the photo rules'
-              : 'Your account'
-        }
+        subtitle={isAdmin ? 'Your account, users, and the rules the workspace runs on' : 'Your account'}
       />
 
       {tabs.length > 0 ? (
