@@ -40,6 +40,9 @@ vi.mock('../components/settings/UserManualPanel', () => ({
 vi.mock('../components/settings/FloorMapPanel', () => ({
   default: () => <div data-testid="floor-map-panel" />,
 }));
+vi.mock('../components/settings/AdminAccessPanel', () => ({
+  default: () => <div data-testid="admin-access-panel" />,
+}));
 
 const mockedChange = vi.mocked(changePassword);
 
@@ -109,7 +112,7 @@ describe('Settings sections', () => {
     auth.isAdmin = true;
     renderSettings();
     const tabs = screen.getAllByRole('tab').map((t) => t.textContent);
-    expect(tabs).toEqual(['Profile', 'Users', 'Approval rules', 'User manual', 'Maps']);
+    expect(tabs).toEqual(['Profile', 'Users', 'Approval rules', 'User manual', 'Maps', 'Admin access']);
     expect(screen.getByRole('tab', { name: 'Profile' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: 'Asset policies' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Email' })).toBeNull();
@@ -162,5 +165,21 @@ describe('Settings sections', () => {
     await user.click(screen.getByRole('tab', { name: 'Maps' }));
     expect(screen.getByTestId('floor-map-panel')).toBeInTheDocument();
     expect(screen.queryByLabelText('Current password')).toBeNull();
+  });
+
+  it('lets an Admin open the Admin access tab', async () => {
+    auth.isAdmin = true;
+    const user = userEvent.setup();
+    renderSettings();
+    await user.click(screen.getByRole('tab', { name: 'Admin access' }));
+    expect(screen.getByTestId('admin-access-panel')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Current password')).toBeNull();
+  });
+
+  it('does not show Admin access to someone who is not an Admin', () => {
+    renderSettings('/settings?tab=admin-access');
+    expect(screen.queryByRole('tab', { name: 'Admin access' })).toBeNull();
+    expect(screen.queryByTestId('admin-access-panel')).toBeNull();
+    expect(screen.getByLabelText('Current password')).toBeInTheDocument();
   });
 });

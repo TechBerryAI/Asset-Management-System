@@ -6251,3 +6251,30 @@ button.linkish {
   border-radius: var(--radius-sm);
   background: #f3f6f9;
 }
+
+.admin-access-facts {
+  margin-bottom: 1rem;
+}
+
+.admin-access-table {
+  width: 100%;
+  font-size: 0.9rem;
+}
+
+.admin-access-table th,
+.admin-access-table td {
+  text-align: left;
+  padding: 0.7rem 0.6rem;
+  vertical-align: middle;
+}
+
+.admin-access-proof {
+  display: block;
+  width: 100%;
+  max-height: min(78vh, 860px);
+  object-fit: contain;
+  object-position: top center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}

@@ -829,6 +829,7 @@ def test_19_there_is_no_other_way_to_change_the_photo_rules(client, staff):
     sources = {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8") for path in root.rglob("*.py")}
     writers = sorted(name for name, body in sources.items() if "put_setting(" in body and name != "services/app_settings.py")
     assert writers == [
+        "services/admin_access.py",
         "services/approvals.py",
         "services/floor_map.py",
         "services/inspections.py",

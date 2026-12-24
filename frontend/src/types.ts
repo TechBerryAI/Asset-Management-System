@@ -579,6 +579,7 @@ export interface SoftwareSubscriptionDetail extends SoftwareSubscription {
 export interface SoftwareProduct {
   id: number;
   name: string;
+  version: string | null;
   vendor_id: number | null;
   vendor_name: string | null;
   category: string | null;

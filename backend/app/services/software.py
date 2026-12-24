@@ -370,6 +370,7 @@ def _product_fields(product: SoftwareProduct) -> dict[str, Any]:
     return {
         "id": product.id,
         "name": product.name,
+        "version": product.version,
         "vendor_id": product.vendor_id,
         "vendor_name": product.vendor.name if product.vendor else None,
         "category": product.category,
@@ -703,6 +704,7 @@ def get_subscription_detail(db: Session, subscription_id: int) -> SubscriptionDe
 
 _PRODUCT_TEXT_LABELS = {
     "name": "Name",
+    "version": "Software version",
     "category": "Category",
     "software_type": "Software type",
     "description": "Description",

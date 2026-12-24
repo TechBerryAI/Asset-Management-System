@@ -30,6 +30,7 @@ PATCH_FILES = (
     "photo_override_history.sql",
     "server_room_history.sql",
     "server_room_in_use.sql",
+    "software_product_version.sql",
 )
 
 

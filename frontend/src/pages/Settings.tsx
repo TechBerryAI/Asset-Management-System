@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { changePassword } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import AccountsPanel from '../components/settings/AccountsPanel';
+import AdminAccessPanel from '../components/settings/AdminAccessPanel';
 import FloorMapPanel from '../components/settings/FloorMapPanel';
 import UserManualPanel from '../components/settings/UserManualPanel';
 import WorkspacePanel from '../components/settings/WorkspacePanel';
@@ -13,7 +14,7 @@ import StatusBadge from '../components/StatusBadge';
 import { useNotice } from '../notice/NoticeContext';
 import { PASSWORD_RULES } from '../format';
 
-type Tab = 'profile' | 'users' | 'manual' | 'floor' | WorkspaceSection;
+type Tab = 'profile' | 'users' | 'manual' | 'floor' | 'admin-access' | WorkspaceSection;
 
 const USER_TABS: { key: Tab; label: string }[] = [
   { key: 'profile', label: 'Profile' },
@@ -27,6 +28,7 @@ const ADMIN_TABS: { key: Tab; label: string }[] = [
   ...WORKSPACE_SECTIONS,
   { key: 'manual', label: 'User manual' },
   { key: 'floor', label: 'Maps' },
+  { key: 'admin-access', label: 'Admin access' },
 ];
 
 export default function Settings() {
@@ -71,7 +73,7 @@ export default function Settings() {
         title="Settings"
         subtitle={
           isAdmin
-            ? 'Your account, users, the rules the workspace runs on, the user manual, and maps'
+            ? 'Your account, users, the rules the workspace runs on, the user manual, maps, and Admin access'
             : 'Your account, the user manual, and maps'
         }
       />
@@ -176,6 +178,8 @@ export default function Settings() {
         <UserManualPanel />
       ) : tab === 'floor' ? (
         <FloorMapPanel />
+      ) : tab === 'admin-access' ? (
+        <AdminAccessPanel />
       ) : (
         <WorkspacePanel section={tab} />
       )}

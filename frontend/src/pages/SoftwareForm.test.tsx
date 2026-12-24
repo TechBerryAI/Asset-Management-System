@@ -237,6 +237,14 @@ describe('SoftwareForm fields', () => {
     expect(screen.queryByText('Owner', { exact: true })).not.toBeInTheDocument();
   });
 
+  it('asks for the software version beside the product name', async () => {
+    setupApi();
+    renderNew();
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    const version = screen.getByRole('textbox', { name: 'Software version' });
+    expect(name.compareDocumentPosition(version) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('does not ask for a license model', async () => {
     setupApi();
     renderNew();
@@ -303,6 +311,7 @@ describe('SoftwareForm editing', () => {
         return Promise.resolve({
           id: 7,
           name: 'Claude Team',
+          version: '3.5',
           category: 'AI',
           software_type: null,
           description: null,
@@ -335,7 +344,7 @@ describe('SoftwareForm editing', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/software/7'));
     expect(sent).toHaveLength(1);
-    expect(sent[0].body).toMatchObject({ name: 'Claude Team', department: 'AIML' });
+    expect(sent[0].body).toMatchObject({ name: 'Claude Team', version: '3.5', department: 'AIML' });
     expect(sent[0].body).not.toHaveProperty('owner_employee_id');
   });
 

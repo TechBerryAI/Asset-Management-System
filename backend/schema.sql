@@ -794,6 +794,7 @@ $$ LANGUAGE plpgsql;
 CREATE TABLE software_products (
     id                 SERIAL PRIMARY KEY,
     name               VARCHAR(255) NOT NULL,
+    version            VARCHAR(100) NULL,
     vendor_id          INTEGER      NULL,
     category           VARCHAR(100) NULL,
     software_type      VARCHAR(100) NULL,

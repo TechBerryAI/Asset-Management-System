@@ -17,6 +17,7 @@ from app.routers import (
     agent_device,
     ai_spend,
     map_tiles,
+    admin_access,
     approvals,
     assets,
     audit,
@@ -161,6 +162,7 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(user_manual.router)
 app.include_router(floor_map.router)
+app.include_router(admin_access.router)
 app.include_router(employees.router)
 app.include_router(vendors.router)
 app.include_router(assets.router)
