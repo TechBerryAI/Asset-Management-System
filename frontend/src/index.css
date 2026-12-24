@@ -6228,3 +6228,26 @@ button.linkish {
 .agent-pager {
   margin-top: 0.75rem;
 }
+
+.user-manual {
+  display: grid;
+  gap: 1rem;
+}
+
+.user-manual-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.user-manual-meta {
+  margin: 0 0 0.85rem;
+}
+
+.user-manual-frame {
+  width: 100%;
+  height: min(78vh, 860px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #f3f6f9;
+}

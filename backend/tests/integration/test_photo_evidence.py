@@ -830,9 +830,11 @@ def test_19_there_is_no_other_way_to_change_the_photo_rules(client, staff):
     writers = sorted(name for name, body in sources.items() if "put_setting(" in body and name != "services/app_settings.py")
     assert writers == [
         "services/approvals.py",
+        "services/floor_map.py",
         "services/inspections.py",
         "services/notifications.py",
         "services/tasqberry.py",
+        "services/user_manual.py",
     ]
     assert sources["services/inspections.py"].count("put_setting(") == 1
     direct = sorted(

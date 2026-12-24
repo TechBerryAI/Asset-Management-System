@@ -34,6 +34,12 @@ vi.mock('../components/settings/WorkspacePanel', () => ({
 vi.mock('../components/settings/AccountsPanel', () => ({
   default: () => <div data-testid="accounts-panel" />,
 }));
+vi.mock('../components/settings/UserManualPanel', () => ({
+  default: () => <div data-testid="user-manual-panel" />,
+}));
+vi.mock('../components/settings/FloorMapPanel', () => ({
+  default: () => <div data-testid="floor-map-panel" />,
+}));
 
 const mockedChange = vi.mocked(changePassword);
 
@@ -93,7 +99,7 @@ describe('Settings sections', () => {
   it('does not give an IT Admin who is not an Admin any configuration tabs', () => {
     auth.itAdmin = true;
     renderSettings('/settings?tab=approvals');
-    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Profile', 'User manual', 'Maps']);
     expect(screen.queryByTestId('workspace-panel')).toBeNull();
     expect(screen.queryByTestId('accounts-panel')).toBeNull();
     expect(screen.getByLabelText('Current password')).toBeInTheDocument();
@@ -103,7 +109,7 @@ describe('Settings sections', () => {
     auth.isAdmin = true;
     renderSettings();
     const tabs = screen.getAllByRole('tab').map((t) => t.textContent);
-    expect(tabs).toEqual(['Profile', 'Users', 'Approval rules']);
+    expect(tabs).toEqual(['Profile', 'Users', 'Approval rules', 'User manual', 'Maps']);
     expect(screen.getByRole('tab', { name: 'Profile' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: 'Asset policies' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Email' })).toBeNull();
@@ -137,8 +143,24 @@ describe('Settings sections', () => {
 
   it('never shows configuration to someone who is not an Admin', () => {
     renderSettings('/settings?tab=approvals');
-    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Profile', 'User manual', 'Maps']);
     expect(screen.queryByTestId('workspace-panel')).toBeNull();
     expect(screen.getByLabelText('Current password')).toBeInTheDocument();
+  });
+
+  it('lets every signed-in user open the user manual tab', async () => {
+    const user = userEvent.setup();
+    renderSettings();
+    await user.click(screen.getByRole('tab', { name: 'User manual' }));
+    expect(screen.getByTestId('user-manual-panel')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Current password')).toBeNull();
+  });
+
+  it('lets every signed-in user open the maps tab', async () => {
+    const user = userEvent.setup();
+    renderSettings();
+    await user.click(screen.getByRole('tab', { name: 'Maps' }));
+    expect(screen.getByTestId('floor-map-panel')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Current password')).toBeNull();
   });
 });

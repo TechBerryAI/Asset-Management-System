@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { changePassword } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import AccountsPanel from '../components/settings/AccountsPanel';
+import FloorMapPanel from '../components/settings/FloorMapPanel';
+import UserManualPanel from '../components/settings/UserManualPanel';
 import WorkspacePanel from '../components/settings/WorkspacePanel';
 import { WORKSPACE_SECTIONS, type WorkspaceSection } from '../components/settings/sections';
 import { IconEye, IconEyeOff } from '../components/icons';
@@ -11,12 +13,20 @@ import StatusBadge from '../components/StatusBadge';
 import { useNotice } from '../notice/NoticeContext';
 import { PASSWORD_RULES } from '../format';
 
-type Tab = 'profile' | 'users' | WorkspaceSection;
+type Tab = 'profile' | 'users' | 'manual' | 'floor' | WorkspaceSection;
+
+const USER_TABS: { key: Tab; label: string }[] = [
+  { key: 'profile', label: 'Profile' },
+  { key: 'manual', label: 'User manual' },
+  { key: 'floor', label: 'Maps' },
+];
 
 const ADMIN_TABS: { key: Tab; label: string }[] = [
   { key: 'profile', label: 'Profile' },
   { key: 'users', label: 'Users' },
   ...WORKSPACE_SECTIONS,
+  { key: 'manual', label: 'User manual' },
+  { key: 'floor', label: 'Maps' },
 ];
 
 export default function Settings() {
@@ -25,7 +35,7 @@ export default function Settings() {
   // The tab is in the address (?tab=approvals) so other pages can link straight to a section.
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab') as Tab | null;
-  const tabs = isAdmin ? ADMIN_TABS : [];
+  const tabs = isAdmin ? ADMIN_TABS : USER_TABS;
   const tab: Tab = requested && tabs.some((t) => t.key === requested) ? requested : 'profile';
   const setTab = (next: Tab) => setParams(next === 'profile' ? {} : { tab: next }, { replace: true });
   const [error, setError] = useState('');
@@ -59,7 +69,11 @@ export default function Settings() {
     <div>
       <PageHeader
         title="Settings"
-        subtitle={isAdmin ? 'Your account, users, and the rules the workspace runs on' : 'Your account'}
+        subtitle={
+          isAdmin
+            ? 'Your account, users, the rules the workspace runs on, the user manual, and maps'
+            : 'Your account, the user manual, and maps'
+        }
       />
 
       {tabs.length > 0 ? (
@@ -158,6 +172,10 @@ export default function Settings() {
         </div>
       ) : tab === 'users' ? (
         <AccountsPanel />
+      ) : tab === 'manual' ? (
+        <UserManualPanel />
+      ) : tab === 'floor' ? (
+        <FloorMapPanel />
       ) : (
         <WorkspacePanel section={tab} />
       )}
