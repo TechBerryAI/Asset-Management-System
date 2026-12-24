@@ -29,6 +29,7 @@ function listItem(overrides: Partial<SoftwareProductListItem> = {}): SoftwarePro
   return {
     id: 5,
     name: 'Figma',
+    version: null,
     vendor_id: null,
     vendor_name: null,
     category: 'Design',

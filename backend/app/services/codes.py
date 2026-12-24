@@ -28,14 +28,35 @@ def next_vendor_code(db: Session) -> str:
     return f"VEN-{_highest_number(db, Vendor.vendor_code, 'VEN-') + 1:03d}"
 
 
+# Laptops and desktops share one number series. The first laptop is 1, the next
+# desktop is 2, and so on. Other types still count only within their own prefix.
+COMPUTER_TYPE_CODES = frozenset({"LAPTOP", "DESKTOP"})
+
+
+def is_computer_type(asset_type: AssetType | str | None) -> bool:
+    code = asset_type.code if isinstance(asset_type, AssetType) else asset_type
+    return (code or "").strip().upper() in COMPUTER_TYPE_CODES
+
+
+def _highest_computer_number(db: Session) -> int:
+    laptop = _highest_number(db, Asset.asset_code, "AST-LAPTOP-")
+    desktop = _highest_number(db, Asset.asset_code, "AST-DESKTOP-")
+    return max(laptop, desktop)
+
+
 def next_asset_code(db: Session, asset_type: AssetType) -> str:
     """Next AST-{TYPE}-##### from the highest existing suffix, not the latest id.
 
     Latest-id generation reused a deleted high code while older gaps remained, and
     could collide after codes were compacted out of id order. Follow the highest
     trailing number still in use, same as employees and vendors.
+
+    Laptop and desktop share that highest number, so a desktop registered after
+    laptop 1 becomes AST-DESKTOP-00002 rather than AST-DESKTOP-00001.
     """
     prefix = f"AST-{asset_type.code}-"
+    if is_computer_type(asset_type):
+        return f"{prefix}{_highest_computer_number(db) + 1:05d}"
     return f"{prefix}{_highest_number(db, Asset.asset_code, prefix) + 1:05d}"
 
 

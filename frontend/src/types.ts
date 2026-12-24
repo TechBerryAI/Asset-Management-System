@@ -39,6 +39,7 @@ export interface Employee {
   location: string;
   joining_date: string | null;
   status: string;
+  work_device?: 'PERSONAL' | 'CLIENT' | 'COMPANY' | null;
   has_assigned_assets?: boolean;
 }
 
@@ -197,6 +198,8 @@ export interface AssetListItem {
   status: string;
   condition: string;
   location: string | null;
+  in_server_room?: boolean;
+  server_room_in_use?: boolean;
   purchase_date: string | null;
   warranty_expiry_date?: string | null;
   warranty_status?: WarrantyStatus;
@@ -231,6 +234,8 @@ export interface AssetDetail {
   in_service_date?: string | null;
   manufacturing_date?: string | null;
   location: string | null;
+  in_server_room?: boolean;
+  server_room_in_use?: boolean;
   status: string;
   condition: string;
   notes: string | null;
@@ -574,6 +579,7 @@ export interface SoftwareSubscriptionDetail extends SoftwareSubscription {
 export interface SoftwareProduct {
   id: number;
   name: string;
+  version: string | null;
   vendor_id: number | null;
   vendor_name: string | null;
   category: string | null;
@@ -718,6 +724,13 @@ export interface AuditPage {
   offset: number;
 }
 
+export interface AssetAuditHistory {
+  items: AuditRecord[];
+  total: number;
+  limit: number;
+  truncated: boolean;
+}
+
 export type AgentPresence = 'online' | 'offline' | 'stale';
 
 export interface AgentPolicySnapshot {
@@ -791,7 +804,6 @@ export interface AgentLocationHistoryPage {
   limit: number;
   offset: number;
 }
-
 
 export interface AiCurrencyAmount {
   currency: string;

@@ -19,7 +19,7 @@ from app.core.database_revision import (
     release_head,
 )
 
-HEAD = "a1b2c3d4e5f6"
+HEAD = "a8c2e4f6b1d3"
 PARENT = "f2a8c6b1e4d7"
 _WRITE_WORDS = ("INSERT", "UPDATE", "DELETE", "ALTER", "CREATE", "DROP", "TRUNCATE", "GRANT")
 

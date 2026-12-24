@@ -23,7 +23,7 @@ import AttachmentDropzone, {
 import PageHeader from '../components/PageHeader';
 import StatusBadge from '../components/StatusBadge';
 import { useSilentRefresh } from '../refresh/useSilentRefresh';
-import type { AssetAttachment, AssetDetail as AssetDetailType, AssetHealth as AssetHealthType, AssetSpec, AuditRecord, Employee, Inspection } from '../types';
+import type { AssetAttachment, AssetAuditHistory, AssetDetail as AssetDetailType, AssetHealth as AssetHealthType, AssetSpec, AuditRecord, Employee, Inspection } from '../types';
 import AuditTimeline from '../components/AuditTimeline';
 import {
   ConditionCheckField,
@@ -181,6 +181,7 @@ export default function AssetDetail() {
   const [savingMembers, setSavingMembers] = useState(false);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [audit, setAudit] = useState<AuditRecord[] | null>(null);
+  const [auditNote, setAuditNote] = useState('');
   const [auditError, setAuditError] = useState('');
   // Condition check taken inside the open action window (return, repair, dump).
   const [check, setCheck] = useState<ConditionDraft | null>(null);
@@ -204,9 +205,21 @@ export default function AssetDetail() {
   async function loadAudit() {
     if (!id) return;
     try {
-      setAudit(await api<AuditRecord[]>(`/api/assets/${id}/history`));
+      const payload = await api<AuditRecord[] | AssetAuditHistory>(`/api/assets/${id}/history`);
+      if (Array.isArray(payload)) {
+        setAudit(payload);
+        setAuditNote('');
+      } else {
+        setAudit(payload.items);
+        setAuditNote(
+          payload.truncated
+            ? `Showing the latest ${payload.limit.toLocaleString('en-IN')} of ${payload.total.toLocaleString('en-IN')} records. Older records are not in this list.`
+            : '',
+        );
+      }
       setAuditError('');
     } catch (err) {
+      setAuditNote('');
       setAuditError(err instanceof Error ? err.message : 'Could not load the audit trail');
     }
   }
@@ -290,6 +303,7 @@ export default function AssetDetail() {
   useEffect(() => {
     setShowAllHistory(false);
     setAudit(null);
+    setAuditNote('');
     healthRef.current = null;
     healthRequest.current += 1;
     setHealth(null);
@@ -362,6 +376,7 @@ export default function AssetDetail() {
         result
           ? `${asset.asset_code} returned. It is now available. ${result}`
           : `${asset.asset_code} returned. It is now available.`,
+        'Asset returned',
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
@@ -411,7 +426,10 @@ export default function AssetDetail() {
       setModal(null);
       await load();
       void loadHealth();
-      notify(`${asset.asset_code} reassigned to ${result.employee_name || 'the new holder'}.`);
+      notify(
+        `${asset.asset_code} reassigned to ${result.employee_name || 'the new holder'}.`,
+        'Asset reassigned',
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -437,7 +455,7 @@ export default function AssetDetail() {
       setEditMembers(false);
       await load();
       void loadHealth();
-      notify(`Team members for ${asset.asset_code} updated.`);
+      notify(`Team members for ${asset.asset_code} updated.`, 'Team updated');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -468,7 +486,7 @@ export default function AssetDetail() {
       setModal(null);
       await load();
       void loadHealth();
-      notify(`${asset.asset_code} sent for repair.`);
+      notify(`${asset.asset_code} sent for repair.`, 'Sent for repair');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -498,7 +516,7 @@ export default function AssetDetail() {
       setModal(null);
       await load();
       void loadHealth();
-      notify(`${asset.asset_code} dumped. It is retired and its history is kept.`);
+      notify(`${asset.asset_code} dumped. It is retired and its history is kept.`, 'Asset dumped');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -525,7 +543,7 @@ export default function AssetDetail() {
       setModal(null);
       await load();
       void loadHealth();
-      notify(`${asset.asset_code} marked as lost.`);
+      notify(`${asset.asset_code} marked as lost.`, 'Asset marked lost');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -553,7 +571,7 @@ export default function AssetDetail() {
       setModal(null);
       await load();
       void loadHealth();
-      notify(`${asset.asset_code} marked as found and is available again.`);
+      notify(`${asset.asset_code} marked as found and is available again.`, 'Asset found');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -741,6 +759,10 @@ export default function AssetDetail() {
             </Fact>
             <Fact label="Vendor">{asset.vendor_name || '—'}</Fact>
             <Fact label="Location">{asset.location || '—'}</Fact>
+            <Fact label="Server room">{asset.in_server_room ? 'Yes' : 'No'}</Fact>
+            {asset.in_server_room ? (
+              <Fact label="Server room use">{asset.server_room_in_use ? 'In use' : 'Not in use'}</Fact>
+            ) : null}
             <Fact label="Purchase">{formatDisplayDate(asset.purchase_date)}</Fact>
             <Fact label="Cost">{asset.purchase_cost != null ? `₹${asset.purchase_cost}` : '—'}</Fact>
             <Fact label="Received">{formatDisplayDate(asset.received_date)}</Fact>
@@ -967,8 +989,9 @@ export default function AssetDetail() {
           <>
             <p className="muted warranty-hint">
               Every change with who made it, old and new values and the reason. Times are IST. Records cannot be
-              edited or deleted.
+              edited or deleted. This list shows at most the 2,000 newest records.
             </p>
+            {auditNote ? <div className="alert warning">{auditNote}</div> : null}
             <div className={`timeline-scroll${showAllHistory && extraAudit > 0 ? ' is-expanded' : ''}`}>
               <AuditTimeline records={visibleAudit} />
             </div>

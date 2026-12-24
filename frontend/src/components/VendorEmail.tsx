@@ -190,7 +190,7 @@ export function EmailVendorDialog({
           {error ? <div className="alert error">{error}</div> : null}
           {draft && !draft.smtp_ready ? (
             <div className="alert warning">
-              Email is not set up yet (Settings → Email). The message will be queued and sent once it is.
+              Email is not set up yet. The message will be queued and sent once it is.
             </div>
           ) : null}
           <label>

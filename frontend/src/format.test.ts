@@ -41,6 +41,12 @@ describe('formatAssetTypeName', () => {
     expect(formatAssetTypeName('ddr4 ram')).toBe('DDR4 RAM');
   });
 
+  it('keeps PoE in mixed case', () => {
+    expect(formatAssetTypeName('PoE Switch')).toBe('PoE Switch');
+    expect(formatAssetTypeName('POE Switch')).toBe('PoE Switch');
+    expect(formatAssetTypeName('poe switch')).toBe('PoE Switch');
+  });
+
   it('leaves plain numbers untouched', () => {
     expect(formatAssetTypeName('cartridges 2 pack')).toBe('Cartridges 2 Pack');
   });

@@ -56,6 +56,7 @@ export function product(
   return {
     id: 5,
     name: 'Figma',
+    version: null,
     vendor_id: 1,
     vendor_name: 'Figma Inc',
     category: 'Design',

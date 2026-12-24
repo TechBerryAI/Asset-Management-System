@@ -31,7 +31,7 @@ from app.models.user import User
 from app.models.vendor import Vendor
 from app.services import notifications as mailer
 from app.services.app_settings import get_setting, put_setting
-from app.services.audit_trail import log_event
+from app.services.audit_trail import jsonable, log_event
 from app.services.references import reference_no
 from app.core.config import get_settings as env_settings
 
@@ -350,7 +350,16 @@ def can_view(db: Session, user: User, req: ApprovalRequest, *, module_read: bool
     return module_read
 
 
-def _log(db: Session, req: ApprovalRequest, action: str, summary: str, by: str | None, *, reason: str | None = None) -> None:
+def _log(
+    db: Session,
+    req: ApprovalRequest,
+    action: str,
+    summary: str,
+    by: str | None,
+    *,
+    reason: str | None = None,
+    field_changes: list[dict[str, Any]] | None = None,
+) -> None:
     log_event(
         db,
         action,
@@ -363,6 +372,7 @@ def _log(db: Session, req: ApprovalRequest, action: str, summary: str, by: str |
         reference_no=req.reference_no,
         performed_by=by,
         details={"status": req.status, "type": req.request_type},
+        field_changes=field_changes,
     )
 
 
@@ -476,6 +486,7 @@ def update_request(db: Session, req: ApprovalRequest, data: dict[str, Any], user
         raise _bad("Only the requester can change this request", 403)
     if req.status not in EDITABLE:
         raise _bad("An approved or submitted request is locked. Raise a new request for a change.")
+    before = {key: jsonable(getattr(req, key)) for key in FIELDS}
     for key in FIELDS:
         if key in data:
             value = data[key]
@@ -484,7 +495,14 @@ def update_request(db: Session, req: ApprovalRequest, data: dict[str, Any], user
             setattr(req, key, value)
     if not req.title:
         raise _bad("Title is required")
-    _log(db, req, "APPROVAL_EDITED", f"{req.reference_no} edited", user.full_name)
+    changes = []
+    for key in FIELDS:
+        if key not in data:
+            continue
+        new = jsonable(getattr(req, key))
+        if before[key] != new:
+            changes.append({"entity": "approval", "id": req.id, "field": key, "old": before[key], "new": new})
+    _log(db, req, "APPROVAL_EDITED", f"{req.reference_no} edited", user.full_name, field_changes=changes or None)
     db.commit()
     return load(db, req.id)
 
@@ -685,9 +703,20 @@ def add_quotation(db: Session, req: ApprovalRequest, data: dict[str, Any], user:
     db.add(row)
     db.flush()
     # The only quotation so far is the natural choice; the requester can change it.
+    changes = [
+        {"entity": "quotation", "id": row.id, "field": "vendor_name", "old": None, "new": row.vendor_name},
+        {"entity": "quotation", "id": row.id, "field": "amount", "old": None, "new": jsonable(row.amount)},
+        {"entity": "quotation", "id": row.id, "field": "currency", "old": None, "new": row.currency},
+    ]
     if req.selected_quotation_id is None:
         req.selected_quotation_id = row.id
-    _log(db, req, "QUOTATION_RECORDED", f"Quotation from {row.vendor_name} for {row.amount} recorded on {req.reference_no}", user.full_name)
+        changes.extend(_selection_changes(None, row))
+    _log(
+        db, req, "QUOTATION_RECORDED",
+        f"Quotation from {row.vendor_name} for {row.amount} recorded on {req.reference_no}",
+        user.full_name,
+        field_changes=changes,
+    )
     db.commit()
     return row
 
@@ -697,11 +726,36 @@ def remove_quotation(db: Session, req: ApprovalRequest, quotation_id: int, user:
     row = next((q for q in req.quotations if q.id == quotation_id), None)
     if row is None:
         raise _bad("Quotation not found", 404)
+    removed = {"vendor_name": row.vendor_name, "amount": jsonable(row.amount), "currency": row.currency}
+    changes = [
+        {"entity": "quotation", "id": row.id, "field": key, "old": value, "new": None}
+        for key, value in removed.items()
+    ]
     if req.selected_quotation_id == row.id:
+        changes.extend(_selection_changes(row, None))
         req.selected_quotation_id = None
     req.quotations.remove(row)
-    _log(db, req, "QUOTATION_REMOVED", f"Quotation from {row.vendor_name} removed from {req.reference_no}", user.full_name)
+    _log(
+        db, req, "QUOTATION_REMOVED", f"Quotation from {row.vendor_name} removed from {req.reference_no}", user.full_name,
+        field_changes=changes,
+    )
     db.commit()
+
+
+def _quote_values(row: ApprovalQuotation | None) -> dict[str, Any]:
+    if row is None:
+        return {"vendor_name": None, "amount": None, "currency": None}
+    return {"vendor_name": row.vendor_name, "amount": jsonable(row.amount), "currency": row.currency}
+
+
+def _selection_changes(previous: ApprovalQuotation | None, chosen: ApprovalQuotation | None) -> list[dict[str, Any]]:
+    old, new = _quote_values(previous), _quote_values(chosen)
+    record_id = chosen.id if chosen is not None else (previous.id if previous is not None else None)
+    return [
+        {"entity": "selected_quotation", "id": record_id, "field": key, "old": old[key], "new": new[key]}
+        for key in ("vendor_name", "amount", "currency")
+        if old[key] != new[key]
+    ]
 
 
 def select_quotation(db: Session, req: ApprovalRequest, quotation_id: int, user: User) -> None:
@@ -709,8 +763,14 @@ def select_quotation(db: Session, req: ApprovalRequest, quotation_id: int, user:
     row = next((q for q in req.quotations if q.id == quotation_id), None)
     if row is None:
         raise _bad("Quotation not found", 404)
+    previous = next((q for q in req.quotations if q.id == req.selected_quotation_id), None)
     req.selected_quotation_id = row.id
-    _log(db, req, "QUOTATION_SELECTED", f"{row.vendor_name} ({row.amount}) recommended on {req.reference_no}", user.full_name)
+    _log(
+        db, req, "QUOTATION_SELECTED",
+        f"{row.vendor_name} ({row.amount}) recommended on {req.reference_no}",
+        user.full_name,
+        field_changes=_selection_changes(previous, row) or None,
+    )
     db.commit()
 
 
@@ -766,6 +826,10 @@ def place_order(db: Session, req: ApprovalRequest, user: User, order_reference: 
         db, req, "ORDER_PLACED",
         f"Order {req.order_reference} placed with {who} for {req.reference_no}" + ("" if sent else " (no vendor email was sent)"),
         user.full_name, reason=req.order_note,
+        field_changes=[
+            {"entity": "approval", "id": req.id, "field": "order_reference", "old": None, "new": req.order_reference},
+            {"entity": "approval", "id": req.id, "field": "vendor", "old": None, "new": who},
+        ],
     )
     db.commit()
     return load(db, req.id)

@@ -54,6 +54,7 @@ def _blank_to_none(value: object) -> object:
 
 class ProductBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
+    version: str | None = Field(None, max_length=100)
     vendor_id: int | None = None
     category: str | None = Field(None, max_length=100)
     software_type: str | None = Field(None, max_length=100)
@@ -65,6 +66,7 @@ class ProductBase(BaseModel):
     notes: str | None = None
 
     @field_validator(
+        "version",
         "category",
         "software_type",
         "description",
@@ -95,6 +97,7 @@ class ProductCreate(ProductBase):
 
 class ProductUpdate(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=255)
+    version: str | None = Field(None, max_length=100)
     vendor_id: int | None = None
     category: str | None = Field(None, max_length=100)
     software_type: str | None = Field(None, max_length=100)
@@ -107,6 +110,7 @@ class ProductUpdate(BaseModel):
     status: str | None = None
 
     @field_validator(
+        "version",
         "category",
         "software_type",
         "description",
@@ -500,6 +504,7 @@ class SubscriptionDetail(SubscriptionOut):
 class ProductOut(BaseModel):
     id: int
     name: str
+    version: str | None = None
     vendor_id: int | None = None
     vendor_name: str | None = None
     category: str | None = None

@@ -65,6 +65,14 @@ class Asset(Base):
     in_service_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     manufacturing_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     location: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # True when this asset is kept in the server room and listed in the Servers section.
+    in_server_room: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    # True when a server-room asset is currently in use; ignored when not in the server room.
+    server_room_in_use: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="AVAILABLE", index=True)
     condition: Mapped[str] = mapped_column(String(50), nullable=False, default="New", server_default="New")
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -10,6 +10,8 @@ export function sourceLabel(source: string) {
   return SOURCE_LABELS[source] ?? source;
 }
 
+const SECRET_KEY = /pass(?:word|wd)?|secret|token|api[_-]?key|authorization/i;
+
 export function auditValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
@@ -20,4 +22,12 @@ export function auditValue(value: unknown): string {
       .join(', ');
   }
   return String(value);
+}
+
+export function detailEntries(details: Record<string, unknown> | null | undefined): [string, string][] {
+  if (!details) return [];
+  return Object.entries(details).map(([key, value]) => [
+    key.replaceAll('_', ' '),
+    SECRET_KEY.test(key) ? '[hidden]' : auditValue(value),
+  ]);
 }

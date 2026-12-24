@@ -402,7 +402,10 @@ def reassign_asset(db: Session, body: ReassignRequest, performed_by: str) -> Ass
     if body.condition:
         asset.condition = body.condition
     db.add(new_asn)
-    reason = f" Reason: {body.reason}" if body.reason else ""
+    reason_text = (body.reason or "").strip()
+    if reason_text:
+        metadata = {**(metadata or {}), "reason": reason_text}
+    reason = f" Reason: {reason_text}" if reason_text else ""
     append_history(
         db,
         asset_id=asset.id,

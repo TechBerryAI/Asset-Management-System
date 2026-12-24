@@ -15,6 +15,7 @@ import type { AssetListItem, Assignment, Employee } from '../types';
 import ModuleLink from '../components/ModuleLink';
 import { useNotice } from '../notice/NoticeContext';
 import { emptyAccessories, formatAccessories } from '../accessories';
+import { ConditionCheckField, conditionPayload, type ConditionDraft } from '../components/ConditionCheck';
 
 export default function Assignments() {
   const { canRead, canWrite } = useAuth();
@@ -38,6 +39,7 @@ export default function Assignments() {
     remarks: '',
     accessories: emptyAccessories(),
   });
+  const [check, setCheck] = useState<ConditionDraft | null>(null);
 
   async function load() {
     const [asns, available, emps] = await Promise.all([
@@ -117,6 +119,11 @@ export default function Assignments() {
         setError('Select at least one team member');
         return;
       }
+      const evidence = await conditionPayload(check, {
+        assetId,
+        stage: 'ISSUE',
+        employeeId: form.kind === 'employee' ? Number(form.employee_id) : null,
+      });
       const payload =
         form.kind === 'team'
           ? {
@@ -128,6 +135,7 @@ export default function Assignments() {
               condition: form.condition || null,
               remarks: form.remarks || null,
               accessories: form.accessories,
+              ...evidence,
             }
           : {
               asset_id: assetId,
@@ -137,12 +145,14 @@ export default function Assignments() {
               condition: form.condition || null,
               remarks: form.remarks || null,
               accessories: form.accessories,
+              ...evidence,
             };
       const created = await api<Assignment>('/api/assignments', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
       setShowForm(false);
+      setCheck(null);
       setForm({
         asset_id: '',
         kind: 'employee',
@@ -155,7 +165,10 @@ export default function Assignments() {
         accessories: emptyAccessories(),
       });
       await load();
-      notify(`${created.asset_code} assigned to ${created.employee_name || 'the selected holder'}.`);
+      notify(
+        `${created.asset_code} assigned to ${created.employee_name || 'the selected holder'}.`,
+        'Asset assigned',
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     }
@@ -168,7 +181,14 @@ export default function Assignments() {
         subtitle="Assign available assets to employees"
         actions={
           canEdit ? (
-            <button type="button" className="btn primary" onClick={() => setShowForm((v) => !v)}>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                setShowForm((v) => !v);
+                setCheck(null);
+              }}
+            >
               {showForm ? 'Cancel' : 'Assign asset'}
             </button>
           ) : undefined
@@ -185,7 +205,10 @@ export default function Assignments() {
               value={form.asset_id}
               placeholder="Select…"
               options={assets.map((a) => ({ value: String(a.id), label: assetSelectLabel(a) }))}
-              onChange={(asset_id) => setForm({ ...form, asset_id })}
+              onChange={(asset_id) => {
+                setForm({ ...form, asset_id });
+                setCheck(null);
+              }}
             />
           </label>
           <AssignmentTarget
@@ -253,6 +276,13 @@ export default function Assignments() {
               ))}
             </div>
           </fieldset>
+          <ConditionCheckField
+            assetId={form.asset_id ? Number(form.asset_id) : null}
+            stage="ISSUE"
+            employeeId={form.kind === 'employee' && form.employee_id ? Number(form.employee_id) : null}
+            value={check}
+            onChange={setCheck}
+          />
           <div className="form-actions full">
             <button className="btn primary" type="submit">
               Assign

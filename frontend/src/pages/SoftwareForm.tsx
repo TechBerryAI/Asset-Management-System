@@ -22,6 +22,7 @@ import type { Employee, SoftwareProduct, SoftwareProductDetail, SoftwareSubscrip
 
 type ProductForm = {
   name: string;
+  version: string;
   category: string;
   software_type: string;
   description: string;
@@ -58,6 +59,7 @@ type SubscriptionForm = {
 
 const EMPTY_PRODUCT: ProductForm = {
   name: '',
+  version: '',
   category: '',
   software_type: '',
   description: '',
@@ -103,6 +105,7 @@ function text(value: unknown) {
 function productToForm(p: SoftwareProduct): ProductForm {
   return {
     name: p.name,
+    version: text(p.version),
     category: text(p.category),
     software_type: text(p.software_type),
     description: text(p.description),
@@ -368,6 +371,7 @@ export default function SoftwareForm() {
   function productPayload() {
     const body: Record<string, unknown> = {
       name: product.name.trim(),
+      version: orNull(product.version),
       category: orNull(product.category),
       software_type: orNull(product.software_type),
       description: orNull(product.description),
@@ -527,6 +531,14 @@ export default function SoftwareForm() {
             value={product.name}
             onChange={(e) => setProduct({ ...product, name: e.target.value })}
             placeholder="e.g. Microsoft 365"
+          />
+        </label>
+        <label>
+          Software version
+          <input
+            value={product.version}
+            onChange={(e) => setProduct({ ...product, version: e.target.value })}
+            placeholder="e.g. 4.1"
           />
         </label>
         <label>

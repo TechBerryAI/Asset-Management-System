@@ -43,7 +43,7 @@ function primarySubscription(product: SoftwareProductListItem): SoftwareSubscrip
 }
 
 function productSecondary(product: SoftwareProductListItem) {
-  return [product.category, product.software_type].filter(Boolean).join(' · ') || '—';
+  return [product.category, product.software_type, product.version].filter(Boolean).join(' · ') || '—';
 }
 
 export default function Software() {
@@ -100,6 +100,7 @@ export default function Software() {
         if (cycle && sub?.billing_cycle !== cycle) return false;
         return matchesSearch(q, [
           product.name,
+          product.version,
           product.category,
           product.software_type,
           product.owner_name,

@@ -68,6 +68,7 @@ function renderAt(url: string) {
     <MemoryRouter initialEntries={[url]}>
       <Routes>
         <Route path="/assets" element={<Assets />} />
+        <Route path="/assets/servers" element={<Assets />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -114,6 +115,31 @@ describe('Assets page health', () => {
     renderAt('/assets?serial=missing');
 
     await waitFor(() => expect(assetPaths.some((path) => path.includes('no_serial=true'))).toBe(true));
+  });
+
+  it('asks for laptops and desktops together from the Type filter', async () => {
+    const user = userEvent.setup();
+    mockApi([
+      item({
+        id: 2,
+        asset_code: 'AST-DESKTOP-00002',
+        asset_type_code: 'DESKTOP',
+        asset_type_name: 'Desktop',
+        serial_number: 'SN-2',
+      }),
+      item({ id: 1, asset_code: 'AST-LAPTOP-00001', asset_type_code: 'LAPTOP', asset_type_name: 'Laptop' }),
+    ]);
+
+    renderAt('/assets');
+    await user.click(await screen.findByRole('button', { name: 'Type' }));
+    await user.click(await screen.findByRole('option', { name: 'Laptop/Desktop' }));
+
+    await waitFor(() => expect(assetPaths.some((path) => path.includes('computers=true'))).toBe(true));
+    const table = await screen.findByRole('table');
+    const codes = within(table)
+      .getAllByRole('link', { name: /^AST-(LAPTOP|DESKTOP)-/ })
+      .map((node) => node.textContent);
+    expect(codes).toEqual(['AST-LAPTOP-00001', 'AST-DESKTOP-00002']);
   });
 
   it('has no Vendor filter and does not load the vendor list', async () => {
@@ -279,5 +305,81 @@ describe('Assets page type removal', () => {
 
     expect(screen.queryByRole('dialog', { name: 'Remove asset type' })).not.toBeInTheDocument();
     expect(mockedApi).not.toHaveBeenCalledWith('/api/assets/types/3', { method: 'DELETE' });
+  });
+});
+
+describe('Assets page servers section', () => {
+  beforeEach(() => {
+    mockedApi.mockReset();
+  });
+
+  it('lists only server room assets and can assign another asset there', async () => {
+    const user = userEvent.setup();
+    const server = item({
+      id: 8,
+      asset_code: 'AST-SERVER-00001',
+      asset_type_code: 'SERVER',
+      asset_type_name: 'Server',
+      brand: 'Dell',
+      model: 'PowerEdge',
+      location: 'Server Room',
+      in_server_room: true,
+      server_room_in_use: true,
+    });
+    const poe = item({
+      id: 9,
+      asset_code: 'AST-POESW-00001',
+      asset_type_code: 'POESW',
+      asset_type_name: 'PoE Switch',
+      brand: 'Secureye',
+      model: 'PoE Switch',
+      in_server_room: false,
+    });
+    mockedApi.mockImplementation((path: string, options?: { method?: string; body?: string }) => {
+      if (path === '/api/assets/types') return Promise.resolve(types);
+      if (path === '/api/assets?server_room=true') return Promise.resolve([server]);
+      if (path === '/api/assets') return Promise.resolve([server, poe]);
+      if (path === '/api/assets/server-room' && options?.method === 'POST') {
+        return Promise.resolve([{ ...poe, in_server_room: true, server_room_in_use: true, location: 'Server Room' }]);
+      }
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+
+    renderAt('/assets/servers');
+
+    expect(await screen.findByRole('heading', { name: 'Assets/Servers' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Servers' })).toHaveClass('active');
+    expect(await screen.findByText('AST-SERVER-00001')).toBeInTheDocument();
+    expect(screen.getByText('Dell Poweredge')).toBeInTheDocument();
+    expect(screen.getByText('Serial SN-1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Return' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete AST-SERVER-00001' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Assigned to' })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Use' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Location' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Use for AST-SERVER-00001' })).toHaveValue('in_use');
+    expect(screen.queryByText('AST-POESW-00001')).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Use for AST-SERVER-00001' }), 'not_in_use');
+    await waitFor(() =>
+      expect(mockedApi).toHaveBeenCalledWith('/api/assets/server-room', {
+        method: 'POST',
+        body: JSON.stringify({ asset_ids: [8], assigned: true, in_use: false }),
+      }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Assign to server room' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Assign to server room' });
+    await user.click(within(dialog).getByRole('checkbox', { name: 'AST-POESW-00001' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Not in use' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Assign' }));
+
+    await waitFor(() =>
+      expect(mockedApi).toHaveBeenCalledWith('/api/assets/server-room', {
+        method: 'POST',
+        body: JSON.stringify({ asset_ids: [9], assigned: true, in_use: false }),
+      }),
+    );
   });
 });

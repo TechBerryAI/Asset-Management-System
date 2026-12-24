@@ -99,6 +99,8 @@ const ACTIVITY_LABELS: Record<string, string> = {
   FOUND: 'Found',
   UPDATED: 'Updated',
   HEALTH_CHANGED: 'Health changed',
+  SERVER_ROOM_ASSIGNED: 'Assigned to server room',
+  SERVER_ROOM_REMOVED: 'Returned from server room',
 };
 
 const HEALTH_LINKS: {

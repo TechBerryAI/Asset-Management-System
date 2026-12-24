@@ -141,6 +141,7 @@ def test_health_tracking_patch_upgrades_an_existing_database(db: Session):
 
     history_rule = _constraint_def(db, "ck_asset_history_action")
     assert "HEALTH_CHANGED" in history_rule and "FOUND" in history_rule
+    assert "SERVER_ROOM_ASSIGNED" in history_rule and "SERVER_ROOM_REMOVED" in history_rule
     assert _constraint_def(db, "ck_assets_lost_fields") is not None
 
 
@@ -160,7 +161,7 @@ def test_new_constraints_accept_valid_rows_and_reject_invalid_ones(db: Session):
         ),
         {"type_id": type_id},
     ).scalar()
-    for action in ("FOUND", "HEALTH_CHANGED"):
+    for action in ("FOUND", "HEALTH_CHANGED", "SERVER_ROOM_ASSIGNED", "SERVER_ROOM_REMOVED"):
         db.execute(
             text(
                 "INSERT INTO asset_history (asset_id, action, description) "

@@ -16,7 +16,12 @@ from app.schemas.employee import (
     EmployeeOut,
     EmployeeUpdate,
 )
-from app.services.employees import canonical_value, employee_has_asset_history, employee_has_open_assignments
+from app.services.employees import (
+    canonical_location,
+    canonical_value,
+    employee_has_asset_history,
+    employee_has_open_assignments,
+)
 from app.services.locations import clean_location, sync_assets_held_by
 from app.services.software_allocations import (
     employee_has_open_software_allocations,
@@ -57,6 +62,7 @@ def list_employees(
             | (Employee.designation.ilike(like))
             | (Employee.location.ilike(like))
             | (Employee.status.ilike(like))
+            | (Employee.work_device.ilike(like))
         )
     if status:
         query = query.filter(Employee.status == status)
@@ -110,9 +116,10 @@ def create_employee(
         email=email,
         department=canonical_value(db, Employee.department, body.department),
         designation=body.designation,
-        location=canonical_value(db, Employee.location, body.location),
+        location=canonical_location(db, body.location) or "",
         joining_date=body.joining_date,
         status=body.status,
+        work_device=body.work_device,
     )
     db.add(emp)
     db.commit()
@@ -176,6 +183,7 @@ def get_employee(
         location=emp.location,
         joining_date=emp.joining_date,
         status=emp.status,
+        work_device=emp.work_device,
         created_at=emp.created_at,
         assigned_assets=assigned,
     )
@@ -227,7 +235,7 @@ def update_employee(
             detail=SOFTWARE_BLOCKS_INACTIVE,
         )
     if "location" in data:
-        data["location"] = (canonical_value(db, Employee.location, clean_location(data["location"])) or "")[:100]
+        data["location"] = (canonical_location(db, data["location"]) or "")[:100]
         if not data["location"]:
             raise HTTPException(status_code=400, detail="Location is required")
     if data.get("department") is not None:

@@ -97,11 +97,13 @@ def test_product_create_get_update_and_list(
         vendor_id=vendor_a.id,
         owner_employee_id=employee_a.id,
         software_type="SaaS",
+        version="2.8",
         website="https://notion.so",
     )
     assert created["vendor_name"] == "Vendor A"
     assert created["owner_name"] == "Alice Johnson"
     assert created["status"] == "ACTIVE"
+    assert created["version"] == "2.8"
 
     detail = client.get(f"/api/software/products/{created['id']}", headers=auth_headers)
     assert detail.status_code == 200

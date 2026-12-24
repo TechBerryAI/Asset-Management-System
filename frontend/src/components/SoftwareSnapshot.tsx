@@ -33,7 +33,7 @@ export default function SoftwareSnapshot({ product }: { product: SoftwareProduct
           <p className="asset-card-kicker">Software snapshot</p>
           <h2>{product.name}</h2>
           <p className="snapshot-code">
-            {[product.category, product.software_type].filter(Boolean).join(' · ') || 'Product details'}
+            {[product.category, product.software_type, product.version].filter(Boolean).join(' · ') || 'Product details'}
           </p>
         </div>
       </header>
@@ -42,6 +42,7 @@ export default function SoftwareSnapshot({ product }: { product: SoftwareProduct
         <SnapshotFact label="Product status">
           <StatusBadge status={product.status} label={friendlyStatus(product.status)} />
         </SnapshotFact>
+        <SnapshotFact label="Software version">{product.version?.trim() || 'Not specified'}</SnapshotFact>
         <SnapshotFact label="Category">{product.category?.trim() || 'Not specified'}</SnapshotFact>
         <SnapshotFact label="Software type">{product.software_type?.trim() || 'Not specified'}</SnapshotFact>
         {product.owner_name?.trim() ? <SnapshotFact label="Owner">{product.owner_name.trim()}</SnapshotFact> : null}

@@ -13,7 +13,7 @@ describe('sidebar', () => {
   it('has one entry per area, with features kept inside the area they belong to', () => {
     expect(labels(everything)).toEqual([
       'Dashboard',
-      'Assets',
+      'Assets/Servers',
       'Software/Application',
       'Assignments',
       'Returns',
@@ -53,7 +53,7 @@ describe('sidebar', () => {
 
   it('sends someone who may only import invoices to Assets → Invoice imports', () => {
     const importer = only('invoices');
-    const assets = visibleNav(importer).flatMap((g) => g.items).find((i) => i.label === 'Assets')!;
+    const assets = visibleNav(importer).flatMap((g) => g.items).find((i) => i.label === 'Assets/Servers')!;
     expect(navTarget(assets, importer)).toBe('/assets/invoices');
     expect(navTarget(assets, everything)).toBe('/assets');
   });

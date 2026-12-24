@@ -215,6 +215,12 @@ class AssetUpdate(BaseModel):
         return _reject_future_date(value, "Manufacturing date")
 
 
+class ServerRoomUpdate(BaseModel):
+    asset_ids: list[int]
+    assigned: bool
+    in_use: bool | None = None
+
+
 class AssetListItem(BaseModel):
     id: int
     asset_code: str
@@ -228,6 +234,8 @@ class AssetListItem(BaseModel):
     status: str
     condition: str
     location: str | None = None
+    in_server_room: bool = False
+    server_room_in_use: bool = False
     purchase_date: date | None = None
     warranty_expiry_date: date | None = None
     warranty_status: str = "NONE"
@@ -337,6 +345,8 @@ class AssetDetail(BaseModel):
     in_service_date: date | None = None
     manufacturing_date: date | None = None
     location: str | None = None
+    in_server_room: bool = False
+    server_room_in_use: bool = False
     status: str
     condition: str
     notes: str | None = None

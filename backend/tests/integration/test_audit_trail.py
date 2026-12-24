@@ -88,7 +88,9 @@ def test_sensitive_edit_needs_a_reason_and_records_old_and_new(
 
     history = client.get(f"/api/assets/{available_asset.id}/history", headers=auth_headers)
     assert history.status_code == 200
-    newest = history.json()[0]
+    body = history.json()
+    assert body["truncated"] is False
+    newest = body["items"][0]
     assert newest["reason"] == "Dropped during office move"
     assert {"entity": "asset", "field": "condition", "old": start, "new": "Damaged"}.items() <= next(
         c for c in newest["changes"] if c["field"] == "condition"

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { formatAssetTypeName, formatBrandModel, isOtherAssetType } from '../format';
 import { IconEdit, IconTrash } from '../components/icons';
+import AssetsTabs from '../components/AssetsTabs';
 import ConfirmDialog from '../components/ConfirmDialog';
 import FilterMenu from '../components/FilterMenu';
 import PageHeader from '../components/PageHeader';
@@ -29,6 +30,8 @@ const SERIAL_OPTIONS = [
   { value: 'missing', label: 'Serial not recorded' },
 ];
 
+const LAPTOP_DESKTOP_FILTER = 'laptop-desktop';
+
 function sortAssetTypes(types: AssetType[]) {
   const normal = types.filter((t) => !isOtherAssetType(t));
   const other = types.filter((t) => isOtherAssetType(t));
@@ -36,10 +39,16 @@ function sortAssetTypes(types: AssetType[]) {
   return [...normal, ...other];
 }
 
+function assetSequence(code: string) {
+  const match = code.match(/(\d+)$/);
+  return match ? Number(match[1]) : 0;
+}
+
 export default function Assets() {
   const { canWrite } = useAuth();
   const { notify } = useNotice();
   const canEdit = canWrite('assets');
+  const serversSection = useLocation().pathname === '/assets/servers';
   const [params] = useSearchParams();
   const [items, setItems] = useState<AssetListItem[]>([]);
   const [types, setTypes] = useState<AssetType[]>([]);
@@ -59,6 +68,16 @@ export default function Assets() {
   const [savingLifeId, setSavingLifeId] = useState<number | null>(null);
   const [savingTrackId, setSavingTrackId] = useState<number | null>(null);
   const [lifeDrafts, setLifeDrafts] = useState<Record<number, string>>({});
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignQuery, setAssignQuery] = useState('');
+  const [assignChoices, setAssignChoices] = useState<AssetListItem[]>([]);
+  const [assignSelected, setAssignSelected] = useState<number[]>([]);
+  const [assignInUse, setAssignInUse] = useState(true);
+  const [assigning, setAssigning] = useState(false);
+  const [savingUseId, setSavingUseId] = useState<number | null>(null);
+  const [pendingRemoval, setPendingRemoval] = useState<AssetListItem | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const loadSeq = useRef(0);
 
   async function loadTypes() {
     const next = await api<AssetType[]>('/api/assets/types');
@@ -76,18 +95,23 @@ export default function Assets() {
   }, [params]);
 
   async function loadAssets() {
+    const seq = ++loadSeq.current;
     const query = new URLSearchParams();
     if (status) query.set('status', status);
     if (health) query.set('health', health);
     if (serial === 'missing') query.set('no_serial', 'true');
-    if (assetTypeId) query.set('asset_type_id', assetTypeId);
+    if (assetTypeId === LAPTOP_DESKTOP_FILTER) query.set('computers', 'true');
+    else if (assetTypeId) query.set('asset_type_id', assetTypeId);
+    if (serversSection) query.set('server_room', 'true');
     const next = await api<AssetListItem[]>(`/api/assets?${query}`);
+    if (seq !== loadSeq.current) return;
     setItems(next);
   }
 
   useEffect(() => {
+    setItems([]);
     void loadAssets().catch((e) => setError(e.message));
-  }, [status, health, serial, assetTypeId]);
+  }, [status, health, serial, assetTypeId, serversSection]);
 
   useSilentRefresh(() =>
     Promise.all([loadAssets(), loadTypes()])
@@ -117,26 +141,127 @@ export default function Assets() {
     }
   }
 
-  const visible = useMemo(
+  async function openAssign() {
+    setError('');
+    setAssignQuery('');
+    setAssignSelected([]);
+    setAssignInUse(true);
+    try {
+      const next = await api<AssetListItem[]>('/api/assets');
+      setAssignChoices(
+        next.filter((asset) => !asset.in_server_room && asset.status !== 'DUMPED' && asset.status !== 'LOST'),
+      );
+      setAssignOpen(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load assets');
+    }
+  }
+
+  async function confirmAssign() {
+    if (assignSelected.length === 0) return;
+    setAssigning(true);
+    setError('');
+    try {
+      await api('/api/assets/server-room', {
+        method: 'POST',
+        body: JSON.stringify({ asset_ids: assignSelected, assigned: true, in_use: assignInUse }),
+      });
+      setAssignOpen(false);
+      await loadAssets();
+      notify(
+        assignSelected.length === 1
+          ? 'Asset assigned to the server room.'
+          : `${assignSelected.length} assets assigned to the server room.`,
+        'Server room',
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to assign assets');
+    } finally {
+      setAssigning(false);
+    }
+  }
+
+  async function saveServerRoomUse(asset: AssetListItem, inUse: boolean) {
+    if (!asset.in_server_room || Boolean(asset.server_room_in_use) === inUse) return;
+    setSavingUseId(asset.id);
+    setError('');
+    try {
+      await api('/api/assets/server-room', {
+        method: 'POST',
+        body: JSON.stringify({ asset_ids: [asset.id], assigned: true, in_use: inUse }),
+      });
+      await loadAssets();
+      notify(
+        `${asset.asset_code} marked ${inUse ? 'In use' : 'Not in use'} in the server room.`,
+        'Server room',
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update server room use');
+    } finally {
+      setSavingUseId(null);
+    }
+  }
+
+  async function confirmRemoval() {
+    if (!pendingRemoval) return;
+    setRemoving(true);
+    setError('');
+    try {
+      await api('/api/assets/server-room', {
+        method: 'POST',
+        body: JSON.stringify({ asset_ids: [pendingRemoval.id], assigned: false }),
+      });
+      const code = pendingRemoval.asset_code;
+      setPendingRemoval(null);
+      await loadAssets();
+      notify(`${code} returned from the server room.`, 'Server room');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to return asset from the server room');
+      setPendingRemoval(null);
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  const assignVisible = useMemo(
     () =>
-      items.filter((a) =>
-        matchesSearch(q, [
-          a.asset_code,
-          a.asset_type_name,
-          a.asset_type_code,
-          a.brand,
-          a.model,
-          `${a.brand} ${a.model}`,
-          a.serial_number,
-          a.status,
-          a.condition,
-          a.current_employee_name,
-          a.current_employee_code,
-          a.location,
+      assignChoices.filter((asset) =>
+        matchesSearch(assignQuery, [
+          asset.asset_code,
+          asset.asset_type_name,
+          asset.asset_type_code,
+          asset.brand,
+          asset.model,
+          asset.serial_number,
+          asset.location,
         ]),
       ),
-    [items, q],
+    [assignChoices, assignQuery],
   );
+
+  const visible = useMemo(() => {
+    const rows = items.filter((a) =>
+      matchesSearch(q, [
+        a.asset_code,
+        a.asset_type_name,
+        a.asset_type_code,
+        a.brand,
+        a.model,
+        `${a.brand} ${a.model}`,
+        a.serial_number,
+        a.status,
+        a.condition,
+        a.current_employee_name,
+        a.current_employee_code,
+        a.location,
+        a.server_room_in_use ? 'In use' : 'Not in use',
+      ]),
+    );
+    if (assetTypeId !== LAPTOP_DESKTOP_FILTER) return rows;
+    return [...rows].sort(
+      (a, b) => assetSequence(a.asset_code) - assetSequence(b.asset_code) || a.asset_code.localeCompare(b.asset_code),
+    );
+  }, [items, q, assetTypeId]);
 
   const removableTypes = useMemo(
     () =>
@@ -234,28 +359,41 @@ export default function Assets() {
   return (
     <div>
       <PageHeader
-        title="Assets"
-        subtitle="Search and manage physical assets"
+        title="Assets/Servers"
+        subtitle={
+          serversSection
+            ? 'Assets kept in the server room'
+            : 'Search and manage physical assets'
+        }
         actions={
           canEdit ? (
             <>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setTypeError('');
-                  setManageTypes(true);
-                }}
-              >
-                Manage types
-              </button>
-              <Link className="btn primary" to="/assets/new">
-                Add asset
-              </Link>
+              {serversSection ? (
+                <button type="button" className="btn primary" onClick={() => void openAssign()}>
+                  Assign to server room
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setTypeError('');
+                      setManageTypes(true);
+                    }}
+                  >
+                    Manage types
+                  </button>
+                  <Link className="btn primary" to="/assets/new">
+                    Add asset
+                  </Link>
+                </>
+              )}
             </>
           ) : undefined
         }
       />
+      <AssetsTabs />
       {error ? <div className="alert error">{error}</div> : null}
 
       <SearchBar
@@ -282,6 +420,7 @@ export default function Assets() {
           value={assetTypeId}
           options={[
             { value: '', label: 'All' },
+            { value: LAPTOP_DESKTOP_FILTER, label: 'Laptop/Desktop' },
             ...types.map((t) => ({ value: String(t.id), label: formatAssetTypeName(t.name) })),
           ]}
           onChange={setAssetTypeId}
@@ -291,11 +430,13 @@ export default function Assets() {
       <section className="panel">
         <div className="panel-toolbar">
           <p className="muted page-stats-count">
-            Showing {visible.length} of {items.length} asset{items.length === 1 ? '' : 's'}
+            Showing {visible.length} of {items.length}{' '}
+            {serversSection ? 'server room asset' : 'asset'}
+            {items.length === 1 ? '' : 's'}
           </p>
         </div>
         <div className="table-scroll">
-          <table className="assets-table">
+          <table className={serversSection ? 'assets-table servers-table' : 'assets-table'}>
             <thead>
               <tr>
                 <th>Asset</th>
@@ -304,7 +445,7 @@ export default function Assets() {
                 <th>Health</th>
                 <th>Condition</th>
                 <th>Warranty</th>
-                <th>Assigned to</th>
+                {serversSection ? <th>Use</th> : <th>Assigned to</th>}
                 <th>Location</th>
                 {canEdit ? <th className="col-actions">Actions</th> : null}
               </tr>
@@ -312,8 +453,8 @@ export default function Assets() {
             <tbody>
               {visible.length === 0 ? (
                 <tr>
-                  <td colSpan={canEdit ? 9 : 8} className="muted">
-                    No assets found.
+                  <td colSpan={serversSection ? (canEdit ? 9 : 8) : canEdit ? 9 : 8} className="muted">
+                    {serversSection ? 'No server room assets found.' : 'No assets found.'}
                   </td>
                 </tr>
               ) : (
@@ -324,6 +465,11 @@ export default function Assets() {
                         {a.asset_code}
                       </Link>
                       <div className="asset-secondary">{formatBrandModel(a.brand, a.model) || '—'}</div>
+                      {serversSection ? (
+                        <div className="asset-secondary">
+                          {a.serial_number ? `Serial ${a.serial_number}` : 'Serial not recorded'}
+                        </div>
+                      ) : null}
                     </td>
                     <td>{formatAssetTypeName(a.asset_type_name)}</td>
                     <td>
@@ -342,7 +488,27 @@ export default function Assets() {
                         <span className="muted">None</span>
                       )}
                     </td>
-                    <td>{a.current_employee_name || '—'}</td>
+                    {serversSection ? (
+                      <td>
+                        {canEdit ? (
+                          <select
+                            className="server-room-use"
+                            aria-label={`Use for ${a.asset_code}`}
+                            value={a.server_room_in_use ? 'in_use' : 'not_in_use'}
+                            disabled={savingUseId === a.id}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => void saveServerRoomUse(a, e.target.value === 'in_use')}
+                          >
+                            <option value="in_use">In use</option>
+                            <option value="not_in_use">Not in use</option>
+                          </select>
+                        ) : (
+                          <StatusBadge status={a.server_room_in_use ? 'IN_USE' : 'NOT_IN_USE'} />
+                        )}
+                      </td>
+                    ) : (
+                      <td>{a.current_employee_name || '—'}</td>
+                    )}
                     <td>{a.location || '—'}</td>
                     {canEdit ? (
                       <td className="col-actions">
@@ -357,21 +523,31 @@ export default function Assets() {
                               <IconEdit />
                             </Link>
                           ) : null}
-                          <button
-                            type="button"
-                            className="icon-btn delete"
-                            title={
-                              a.can_delete === false
-                                ? 'This asset has been used or other records refer to it (an invoice, request or ticket), so its history is kept. Open it and use Dispose asset to retire it.'
-                                : 'Delete'
-                            }
-                            aria-label={`Delete ${a.asset_code}`}
-                            // Only a definite "no" from the server greys this out; the server checks again on delete.
-                            disabled={a.can_delete === false}
-                            onClick={() => setPendingDelete(a)}
-                          >
-                            <IconTrash />
-                          </button>
+                          {serversSection ? (
+                            <button
+                              type="button"
+                              className="btn compact"
+                              onClick={() => setPendingRemoval(a)}
+                            >
+                              Return
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="icon-btn delete"
+                              title={
+                                a.can_delete === false
+                                  ? 'This asset has been used or other records refer to it (an invoice, request or ticket), so its history is kept. Open it and use Dispose asset to retire it.'
+                                  : 'Delete'
+                              }
+                              aria-label={`Delete ${a.asset_code}`}
+                              // Only a definite "no" from the server greys this out; the server checks again on delete.
+                              disabled={a.can_delete === false}
+                              onClick={() => setPendingDelete(a)}
+                            >
+                              <IconTrash />
+                            </button>
+                          )}
                         </div>
                       </td>
                     ) : null}
@@ -529,6 +705,124 @@ export default function Assets() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {assignOpen ? (
+        <div className="modal-backdrop" onClick={() => !assigning && setAssignOpen(false)}>
+          <div
+            className="modal server-room-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="server-room-assign-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="server-room-assign-title">Assign to server room</h3>
+            <p>Select the servers, switches, PoE switches, or other assets kept in the server room.</p>
+            <fieldset className="server-room-use-choice">
+              <legend>Use in the server room</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="server-room-in-use"
+                  checked={assignInUse}
+                  onChange={() => setAssignInUse(true)}
+                />
+                In use
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="server-room-in-use"
+                  checked={!assignInUse}
+                  onChange={() => setAssignInUse(false)}
+                />
+                Not in use
+              </label>
+            </fieldset>
+            <label>
+              Search
+              <input
+                value={assignQuery}
+                onChange={(e) => setAssignQuery(e.target.value)}
+                placeholder="Search asset ID, type, brand, model, serial"
+              />
+            </label>
+            <p className="muted server-room-selected">
+              {assignSelected.length === 0
+                ? `${assignVisible.length} asset${assignVisible.length === 1 ? '' : 's'} available`
+                : `${assignSelected.length} selected`}
+            </p>
+            <div className="server-room-picker">
+              {assignVisible.length === 0 ? (
+                <p className="muted">No assets available to assign.</p>
+              ) : (
+                assignVisible.map((asset) => {
+                  const checked = assignSelected.includes(asset.id);
+                  return (
+                    <label key={asset.id} className="server-room-choice">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        aria-label={asset.asset_code}
+                        onChange={() =>
+                          setAssignSelected((current) =>
+                            checked ? current.filter((id) => id !== asset.id) : [...current, asset.id],
+                          )
+                        }
+                      />
+                      <span className="server-room-choice-copy">
+                        <strong>{asset.asset_code}</strong>
+                        <span className="muted">
+                          {formatAssetTypeName(asset.asset_type_name)}
+                          {formatBrandModel(asset.brand, asset.model)
+                            ? ` · ${formatBrandModel(asset.brand, asset.model)}`
+                            : ''}
+                        </span>
+                        <span className="muted">
+                          {asset.serial_number ? `Serial ${asset.serial_number}` : 'Serial not recorded'}
+                          {asset.location ? ` · ${asset.location}` : ''}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+            <div className="form-actions">
+              <button type="button" className="btn" disabled={assigning} onClick={() => setAssignOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={assigning || assignSelected.length === 0}
+                onClick={() => void confirmAssign()}
+              >
+                {assigning ? 'Assigning…' : 'Assign'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {pendingRemoval ? (
+        <ConfirmDialog
+          title="Return from server room"
+          confirmLabel="Return"
+          busyLabel="Returning…"
+          busy={removing}
+          tone="primary"
+          onConfirm={() => void confirmRemoval()}
+          onCancel={() => setPendingRemoval(null)}
+        >
+          <p>
+            Return <strong>{pendingRemoval.asset_code}</strong>
+            {formatBrandModel(pendingRemoval.brand, pendingRemoval.model)
+              ? ` (${formatBrandModel(pendingRemoval.brand, pendingRemoval.model)})`
+              : ''}{' '}
+            from the server room? The asset stays in inventory and leaves this Servers list.
+          </p>
+        </ConfirmDialog>
       ) : null}
 
       {pendingTypeRemoval ? (

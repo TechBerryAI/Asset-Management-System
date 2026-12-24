@@ -240,6 +240,10 @@ def upload(
         reference_no=row.reference_no,
         file_ids=[stored.id],
         performed_by=by,
+        field_changes=[
+            *_present_fields("invoice", row.id, row, HEADER_FIELDS),
+            *_line_additions(row.items),
+        ],
     )
     db.commit()
     return load(db, row.id)
@@ -456,9 +460,42 @@ def blocking(issues: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
 # ----------------------------------------------------------------------- review
 
 
+def _field_change(entity: str, entity_id: int | None, field: str, old: Any, new: Any) -> dict[str, Any] | None:
+    old_value, new_value = _jsonable(old), _jsonable(new)
+    if old_value == new_value:
+        return None
+    return {"entity": entity, "id": entity_id, "field": field, "old": old_value, "new": new_value}
+
+
+def _present_fields(entity: str, entity_id: int | None, row: Any, fields: tuple[str, ...]) -> list[dict[str, Any]]:
+    changes = []
+    for key in fields:
+        value = _jsonable(getattr(row, key))
+        if value not in (None, ""):
+            changes.append({"entity": entity, "id": entity_id, "field": key, "old": None, "new": value})
+    return changes
+
+
+def _line_additions(items: list[InvoiceImportItem]) -> list[dict[str, Any]]:
+    """One stored invoice row is one unit. Optional blanks are left out, not recorded as empty values."""
+    changes: list[dict[str, Any]] = []
+    for item in items:
+        label = f"line {item.line_no}"
+        changes.extend(_present_fields(label, item.id, item, ITEM_FIELDS))
+        changes.append({"entity": label, "id": item.id, "field": "quantity", "old": None, "new": 1})
+        if item.unit_price is not None:
+            total = item.unit_price + (item.tax_amount or Decimal("0"))
+            changes.append({"entity": label, "id": item.id, "field": "line_total", "old": None, "new": _jsonable(total)})
+    return changes
+
+
 def update(db: Session, row: InvoiceImport, header: dict[str, Any], items: list[dict[str, Any]] | None, *, by: str) -> InvoiceImport:
     if row.status not in EDITABLE:
         raise _bad("Only an invoice waiting for review can be changed")
+    before_header = {key: _jsonable(getattr(row, key)) for key in HEADER_FIELDS}
+    before_items = {
+        item.id: {key: _jsonable(getattr(item, key)) for key in ITEM_FIELDS} for item in list(row.items)
+    }
     if "vendor_id" in header and header["vendor_id"] is not None:
         vendor = db.get(Vendor, header["vendor_id"])
         if vendor is None:
@@ -497,7 +534,39 @@ def update(db: Session, row: InvoiceImport, header: dict[str, Any], items: list[
     row.reviewed_by = by
     db.flush()
     row.issues = validate(db, row)
-    log_event(db, "INVOICE_REVIEWED", entity_type="invoice", entity_id=row.id, scope=("invoice", row.id), summary=f"{row.reference_no} corrected by {by}", reference_no=row.reference_no, performed_by=by)
+    changes: list[dict[str, Any]] = []
+    for key in HEADER_FIELDS:
+        change = _field_change("invoice", row.id, key, before_header[key], getattr(row, key))
+        if change is not None:
+            changes.append(change)
+    kept = {item.id for item in row.items}
+    for item in row.items:
+        previous = before_items.get(item.id)
+        label = f"line {item.line_no}"
+        if previous is None:
+            changes.extend(_line_additions([item]))
+            continue
+        for key in ITEM_FIELDS:
+            change = _field_change(label, item.id, key, previous[key], getattr(item, key))
+            if change is not None:
+                changes.append(change)
+    for old_id, previous in before_items.items():
+        if old_id in kept:
+            continue
+        for key, value in previous.items():
+            if value not in (None, ""):
+                changes.append({"entity": "removed line", "id": old_id, "field": key, "old": value, "new": None})
+    log_event(
+        db,
+        "INVOICE_REVIEWED",
+        entity_type="invoice",
+        entity_id=row.id,
+        scope=("invoice", row.id),
+        summary=f"{row.reference_no} corrected by {by}",
+        reference_no=row.reference_no,
+        performed_by=by,
+        field_changes=changes or None,
+    )
     db.commit()
     return load(db, row.id)
 

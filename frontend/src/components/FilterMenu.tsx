@@ -39,7 +39,7 @@ export default function FilterMenu({
     function place() {
       const box = rootRef.current?.querySelector('button')?.getBoundingClientRect();
       if (!box) return;
-      const width = Math.min(280, Math.max(220, box.width + 48));
+      const width = Math.min(320, Math.max(240, box.width));
       const left = box.right - width < 8 ? 8 : box.right - width;
       const maxH = 260;
       const spaceBelow = window.innerHeight - box.bottom - 12;
