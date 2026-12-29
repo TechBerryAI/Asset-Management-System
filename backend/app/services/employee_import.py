@@ -156,6 +156,9 @@ def plan_employee_import(db: Session, path: Path | None = None) -> ImportPlan:
         if match is None:
             plan.to_add.append(row)
             continue
+        if match.removed_at is not None:
+            plan.skipped.append(f"{label}: already removed from the employee register")
+            continue
 
         changed = False
         if match.joining_date is None and row["joining_date"] is not None:

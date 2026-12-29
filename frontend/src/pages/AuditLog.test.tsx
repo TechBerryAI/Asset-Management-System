@@ -85,7 +85,7 @@ describe('Audit log page', () => {
     });
     renderLog();
     expect(screen.getByText('Loading…')).toBeInTheDocument();
-    expect(screen.getByText(/50,000 newest records/)).toBeInTheDocument();
+    expect(screen.getByText(/Every change to assets and related records/)).toBeInTheDocument();
     release(page([record]));
     expect(await screen.findByText('Updated notes')).toBeInTheDocument();
     expect(screen.getByText('Moved to shelf B')).toBeInTheDocument();

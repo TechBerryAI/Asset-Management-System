@@ -126,6 +126,7 @@ CREATE TABLE employees (
     joining_date   DATE         NULL,
     status         VARCHAR(50)  NOT NULL DEFAULT 'Active',
     work_device    VARCHAR(20)  NULL,
+    removed_at     TIMESTAMPTZ  NULL,
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
 
@@ -151,6 +152,7 @@ FOR EACH ROW EXECUTE PROCEDURE set_updated_at();
 COMMENT ON TABLE employees IS 'Staff who can hold company assets.';
 COMMENT ON COLUMN employees.status IS 'Active employees can receive new assignments.';
 COMMENT ON COLUMN employees.work_device IS 'PERSONAL, CLIENT, or COMPANY. Personal and client devices are not company inventory.';
+COMMENT ON COLUMN employees.removed_at IS 'Set when an inactive employee with history is removed from the register. The row stays for history and reports.';
 
 -- =============================================================================
 -- 3) VENDORS

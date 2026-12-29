@@ -399,7 +399,7 @@ export default function Assets() {
       <SearchBar
         value={q}
         onChange={setQ}
-        placeholder="Search asset ID, type, brand, model, status, condition, employee, location"
+        placeholder="Search asset ID, type, brand, model, location"
       >
         <FilterMenu
           label="Status"

@@ -73,8 +73,8 @@ export default function Settings() {
         title="Settings"
         subtitle={
           isAdmin
-            ? 'Your account, users, the rules the workspace runs on, the user manual, maps, and Admin access'
-            : 'Your account, the user manual, and maps'
+            ? 'Account, users, workspace rules, manuals, maps, and admin access'
+            : 'Account, user manual, and maps'
         }
       />
 

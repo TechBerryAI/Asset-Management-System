@@ -31,6 +31,7 @@ PATCH_FILES = (
     "server_room_history.sql",
     "server_room_in_use.sql",
     "software_product_version.sql",
+    "employee_removed_at.sql",
 )
 
 

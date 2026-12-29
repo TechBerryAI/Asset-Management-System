@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { Link, useParams } from 'react-router-dom';
 import { api, downloadFile, fetchAuthorizedBlob, triggerBlobDownload } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { ASSET_CONDITIONS, formatAssetTypeName, formatDisplayDate, isLaptopOrDesktopType, todayIsoDate, warrantyPeriodLabel } from '../format';
+import { ASSET_CONDITIONS, formatAssetTypeName, formatBrandModel, formatDisplayDate, isLaptopOrDesktopType, todayIsoDate, warrantyPeriodLabel } from '../format';
 import DateField from '../components/DateField';
 import AssetHealth from '../components/AssetHealth';
 import AssetSnapshot from '../components/AssetSnapshot';
@@ -632,7 +632,7 @@ export default function AssetDetail() {
     <div>
       <PageHeader
         title={asset.asset_code}
-        subtitle={`${asset.brand} ${asset.model}`}
+        subtitle={formatBrandModel(asset.brand, asset.model) || 'Not recorded'}
         actions={
           <>
             {canWrite('assets') && canEditDetails ? (
@@ -1046,23 +1046,33 @@ export default function AssetDetail() {
 
       {modal ? (
         <div className="modal-backdrop" onClick={() => setModal(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal action-modal" onClick={(e) => e.stopPropagation()}>
             {error ? <div className="alert error">{error}</div> : null}
             {modal === 'return' ? (
               <form onSubmit={submitReturn}>
-                <h3>Return asset</h3>
-                <label>
-                  Return date
-                  <DateField name="return_date" defaultValue={today} required />
-                </label>
-                <label>
-                  Condition
-                  <select name="condition" defaultValue={asset.condition}>
-                    {ASSET_CONDITIONS.map((value) => (
-                      <option key={value}>{value}</option>
-                    ))}
-                  </select>
-                </label>
+                <div className="action-modal-head">
+                  <h3>Return asset</h3>
+                  <p className="muted">
+                    {asset.asset_code}
+                    {asset.current_assignment?.employee_name
+                      ? ` · currently with ${asset.current_assignment.employee_name}`
+                      : ''}
+                  </p>
+                </div>
+                <div className="action-modal-grid">
+                  <label>
+                    Return date
+                    <DateField name="return_date" defaultValue={today} required />
+                  </label>
+                  <label>
+                    Condition
+                    <select name="condition" defaultValue={asset.condition}>
+                      {ASSET_CONDITIONS.map((value) => (
+                        <option key={value}>{value}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 <AccessoryFields
                   key={asset.current_assignment?.id ?? 'return'}
                   issued={asset.current_assignment?.accessories ?? null}

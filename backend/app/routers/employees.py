@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -21,6 +23,7 @@ from app.services.employees import (
     canonical_value,
     employee_has_asset_history,
     employee_has_open_assignments,
+    employee_is_removed,
 )
 from app.services.locations import clean_location, sync_assets_held_by
 from app.services.software_allocations import (
@@ -31,16 +34,8 @@ from app.services.labels import format_asset_type_name
 from app.services import audit
 router = APIRouter(prefix="/api/employees", tags=["employees"])
 
-EMPLOYEE_HAS_HISTORY = (
-    "This employee has asset history, so the record is kept. "
-    "Leave them Inactive: they cannot receive assets and their past assignments stay in reports."
-)
 SOFTWARE_BLOCKS_INACTIVE = "Revoke all software licenses before setting this employee to Inactive."
 SOFTWARE_BLOCKS_DELETE = "Revoke all software licenses before deleting this employee."
-EMPLOYEE_HAS_SOFTWARE_HISTORY = (
-    "This employee has software allocation history or owns a software product, so the record is kept. "
-    "Leave them Inactive: their past allocations stay in the software timeline."
-)
 
 
 @router.get("", response_model=list[EmployeeListOut])
@@ -51,7 +46,7 @@ def list_employees(
     db: Session = Depends(get_db),
     _: User = Depends(require_read_or_write("employees", "assignments")),
 ):
-    query = db.query(Employee)
+    query = db.query(Employee).filter(Employee.removed_at.is_(None))
     if q:
         like = f"%{q}%"
         query = query.filter(
@@ -134,7 +129,7 @@ def get_employee(
     _: User = Depends(require_read("employees")),
 ):
     emp = db.query(Employee).filter(Employee.id == employee_id).first()
-    if not emp:
+    if not emp or employee_is_removed(emp):
         raise HTTPException(status_code=404, detail="Employee not found")
     personal = (
         db.query(AssetAssignment, Asset, AssetType)
@@ -197,7 +192,7 @@ def update_employee(
     current_user: User = Depends(require_write("employees")),
 ):
     emp = db.query(Employee).filter(Employee.id == employee_id).with_for_update().first()
-    if not emp:
+    if not emp or employee_is_removed(emp):
         raise HTTPException(status_code=404, detail="Employee not found")
     data = body.model_dump(exclude_unset=True)
     if "employee_code" in data:
@@ -266,7 +261,7 @@ def delete_employee(
     _: User = Depends(require_write("employees")),
 ):
     emp = db.query(Employee).filter(Employee.id == employee_id).first()
-    if not emp:
+    if not emp or employee_is_removed(emp):
         raise HTTPException(status_code=404, detail="Employee not found")
 
     if employee_has_open_assignments(db, employee_id):
@@ -287,18 +282,13 @@ def delete_employee(
             detail="Set this employee to Inactive before deleting them.",
         )
 
-    # Custody records and history are never rewritten. An employee who held assets
-    # stays as Inactive so reports and timelines keep their name.
-    if employee_has_asset_history(db, employee_id):
-        raise HTTPException(
-            status_code=400,
-            detail=EMPLOYEE_HAS_HISTORY,
-        )
-    if employee_has_software_records(db, employee_id):
-        raise HTTPException(
-            status_code=400,
-            detail=EMPLOYEE_HAS_SOFTWARE_HISTORY,
-        )
+    # Custody records stay attached to this employee. Someone who held assets or
+    # software leaves the register, and history still shows their name.
+    if employee_has_asset_history(db, employee_id) or employee_has_software_records(db, employee_id):
+        emp.status = "Inactive"
+        emp.removed_at = datetime.now(timezone.utc)
+        db.commit()
+        return
 
     db.delete(emp)
     db.commit()

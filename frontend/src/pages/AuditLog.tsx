@@ -102,7 +102,7 @@ export default function AuditLog() {
     <div>
       <PageHeader
         title="Audit log"
-        subtitle="Every change to assets and related records: who, what, when, old → new value and why. Records cannot be edited or deleted. Times are IST. Excel export includes at most the 50,000 newest records that match the filters."
+        subtitle="Every change to assets and related records, with who, what, when, and why. Times are IST."
         actions={
           <button type="button" className="btn" onClick={() => void exportExcel()} disabled={exporting}>
             {exporting ? 'Exporting…' : 'Export to Excel'}

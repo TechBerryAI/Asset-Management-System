@@ -106,6 +106,12 @@ describe('formatBrandModel', () => {
   it('collapses repeated whitespace', () => {
     expect(formatBrandModel('dell  ', '  latitude')).toBe('Dell Latitude');
   });
+
+  it('drops placeholder brand or model text instead of repeating it', () => {
+    expect(formatBrandModel('Not recorded', 'AC 5V')).toBe('AC 5V');
+    expect(formatBrandModel('Not recorded', 'Not recorded')).toBe('Not recorded');
+    expect(formatBrandModel('Camera', 'Not recorded')).toBe('Camera');
+  });
 });
 
 describe('warrantyPeriodLabel', () => {

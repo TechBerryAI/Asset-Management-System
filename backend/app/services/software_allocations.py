@@ -152,7 +152,7 @@ def _resolve_target(
         employee = (
             db.query(Employee).filter(Employee.id == body.employee_id).with_for_update().one_or_none()
         )
-        if not employee:
+        if not employee or employee.removed_at is not None:
             raise HTTPException(status_code=404, detail="Employee not found")
         if employee.status != "Active":
             raise HTTPException(
