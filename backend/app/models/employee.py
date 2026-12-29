@@ -28,6 +28,9 @@ class Employee(Base):
     # PERSONAL: employee uses their own laptop. CLIENT: a client company provided it.
     # COMPANY: Techberry issued a company asset. Empty until someone records it.
     work_device: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Set when an inactive employee with history is removed from the register.
+    # The row stays so assignment and report history can still show their name.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

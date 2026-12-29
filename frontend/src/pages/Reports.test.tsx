@@ -109,8 +109,8 @@ describe('Reports type filter', () => {
     expect(screen.getByRole('columnheader', { name: 'RAM' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'SSD' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Generation' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'purchase date' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'health' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Purchase date' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Health' })).toBeInTheDocument();
     const laptopRow = screen.getByText('AST-LAP-00001').closest('tr');
     const printerRow = screen.getByText('AST-PRN-00003').closest('tr');
     expect(laptopRow).not.toBeNull();
@@ -147,12 +147,12 @@ describe('Reports type filter', () => {
       expect(screen.queryByText('AST-CAM-00002')).not.toBeInTheDocument();
     });
     expect(screen.getByText(/Showing 1 of 3 rows/)).toHaveTextContent('Laptop');
-    expect(screen.getByRole('columnheader', { name: 'health' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Health' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Processor' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'RAM type' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Adapter brand' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'SSD' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'purchase date' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Purchase date' })).not.toBeInTheDocument();
   });
 
   it('shows printer columns instead of memory columns when Printer is selected', async () => {
@@ -176,10 +176,10 @@ describe('Reports type filter', () => {
     expect(screen.queryByRole('columnheader', { name: 'RAM' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'SSD' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Generation' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'purchase date' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'purchase cost' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'current value' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'health' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Purchase date' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Purchase cost' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Current value' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Health' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Type' }));
     await user.click(within(screen.getByRole('listbox', { name: 'Type' })).getByRole('option', { name: 'All' }));
@@ -189,8 +189,8 @@ describe('Reports type filter', () => {
       expect(screen.getByText('AST-PRN-00003')).toBeInTheDocument();
     });
     expect(screen.getByRole('columnheader', { name: 'RAM' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'health' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'purchase date' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Health' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Purchase date' })).toBeInTheDocument();
     expect(screen.getByText('16 GB DDR5')).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Printer type' })).not.toBeInTheDocument();
     expect(screen.queryByText('Laser')).not.toBeInTheDocument();
@@ -200,7 +200,7 @@ describe('Reports type filter', () => {
     const user = userEvent.setup();
     render(<Reports />);
 
-    expect(await screen.findByRole('columnheader', { name: 'purchase date' })).toBeInTheDocument();
+    expect(await screen.findByRole('columnheader', { name: 'Purchase date' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Type' }));
     await user.click(within(screen.getByRole('listbox', { name: 'Type' })).getByRole('option', { name: 'Camera' }));
@@ -209,14 +209,14 @@ describe('Reports type filter', () => {
     expect(screen.getByRole('columnheader', { name: 'Resolution' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Storage' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'RAM' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'purchase date' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Purchase date' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Type' }));
     await user.click(within(screen.getByRole('listbox', { name: 'Type' })).getByRole('option', { name: 'Mouse' }));
     expect(screen.getByRole('columnheader', { name: 'Connection type' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Camera type' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'RAM' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'purchase date' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Purchase date' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Type' }));
     await user.click(
@@ -224,7 +224,7 @@ describe('Reports type filter', () => {
     );
     expect(screen.queryByRole('columnheader', { name: 'Connection type' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'RAM' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'purchase date' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Purchase date' })).not.toBeInTheDocument();
     expect(screen.getByText('No rows found.')).toBeInTheDocument();
   });
 

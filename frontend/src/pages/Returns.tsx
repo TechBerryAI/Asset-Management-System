@@ -172,6 +172,11 @@ export default function Returns() {
       />
 
       <section className="panel">
+        <div className="panel-toolbar">
+          <p className="muted page-stats-count">
+            Showing {visible.length} of {items.length} return{items.length === 1 ? '' : 's'}
+          </p>
+        </div>
         <div className="table-scroll">
         <table className="returns-table">
           <thead>

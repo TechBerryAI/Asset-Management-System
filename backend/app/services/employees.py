@@ -28,6 +28,10 @@ def employee_has_open_assignments(db: Session, employee_id: int) -> bool:
     return team is not None
 
 
+def employee_is_removed(emp) -> bool:
+    return emp is not None and emp.removed_at is not None
+
+
 def employee_has_asset_history(db: Session, employee_id: int) -> bool:
     """True when the employee ever held an asset, alone or in a team, or appears in history."""
     checks = (
