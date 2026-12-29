@@ -182,7 +182,7 @@ def test_delete_employee_blocked_when_assigned_even_if_inactive(
 
 
 @pytest.mark.integration
-def test_employee_with_asset_history_is_kept_not_deleted(
+def test_employee_with_asset_history_leaves_the_register_and_keeps_history(
     client: TestClient,
     auth_headers: dict,
     db: Session,
@@ -201,11 +201,16 @@ def test_employee_with_asset_history_is_kept_not_deleted(
     db.commit()
 
     response = client.delete(f"/api/employees/{employee_b.id}", headers=auth_headers)
-    assert response.status_code == 400
-    assert "asset history" in response.json()["detail"]
+    assert response.status_code == 204
+
+    listed = client.get("/api/employees", headers=auth_headers)
+    assert all(e["id"] != employee_b.id for e in listed.json())
+    assert client.get(f"/api/employees/{employee_b.id}", headers=auth_headers).status_code == 404
 
     db.expire_all()
-    assert db.get(Employee, employee_b.id) is not None
+    kept = db.get(Employee, employee_b.id)
+    assert kept is not None
+    assert kept.removed_at is not None
     rows = db.query(AssetHistory).filter(AssetHistory.asset_id == available_asset.id).all()
     assert any(row.to_employee_id == employee_b.id for row in rows)
 
@@ -230,8 +235,13 @@ def test_employee_who_held_an_asset_keeps_assignment_records(
     db.commit()
 
     response = client.delete(f"/api/employees/{employee_a.id}", headers=auth_headers)
-    assert response.status_code == 400
+    assert response.status_code == 204
+    listed = client.get("/api/employees", headers=auth_headers)
+    assert all(e["id"] != employee_a.id for e in listed.json())
     db.expire_all()
+    kept = db.get(Employee, employee_a.id)
+    assert kept is not None
+    assert kept.removed_at is not None
     assert db.query(AssetAssignment).filter(AssetAssignment.employee_id == employee_a.id).count() == 1
     assert db.query(AssetReturn).filter(AssetReturn.employee_id == employee_a.id).count() == 1
 

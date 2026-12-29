@@ -197,7 +197,7 @@ def _employee_target(db: Session, employee_id: int | None) -> Employee:
     if not employee_id:
         raise HTTPException(status_code=400, detail="employee_id is required")
     employee = db.query(Employee).filter(Employee.id == employee_id).with_for_update().one_or_none()
-    if not employee:
+    if not employee or employee.removed_at is not None:
         raise HTTPException(status_code=404, detail="Employee not found")
     if employee.status != "Active":
         raise HTTPException(status_code=400, detail="Employee is not active")

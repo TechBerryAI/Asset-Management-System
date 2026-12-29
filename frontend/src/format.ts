@@ -70,13 +70,21 @@ export function assignedAssetTypeName(a: {
   return formatAssetTypeName(a.asset_type_name) || typeNameFromAssetCode(a.asset_code) || '—';
 }
 
+function recordedPart(value?: string | null) {
+  const text = value?.trim();
+  if (!text || /^not recorded$/i.test(text)) return '';
+  return text;
+}
+
 export function formatBrandModel(brand?: string | null, model?: string | null) {
-  return [brand, model]
-    .filter(Boolean)
+  const parts = [recordedPart(brand), recordedPart(model)]
     .map((part) => formatAssetTypeName(part))
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .filter(Boolean);
+  if (parts.length) {
+    return parts.join(' ').replace(/\s+/g, ' ').trim();
+  }
+  if (brand?.trim() || model?.trim()) return 'Not recorded';
+  return '';
 }
 
 export const WARRANTY_PERIODS = [

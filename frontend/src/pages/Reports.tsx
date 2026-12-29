@@ -26,7 +26,9 @@ function columnLabel(name: string) {
     ssd: 'SSD',
     generation: 'Generation',
   };
-  return labels[name] ?? name.replaceAll('_', ' ');
+  if (labels[name]) return labels[name];
+  const text = name.replaceAll('_', ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 type ReportRow = {

@@ -224,35 +224,43 @@ export function ConditionCheckField({
     addFiles(e.dataTransfer.files);
   }
 
+  const requirement = rule
+    ? rule.required
+      ? overriding
+        ? 'Photos are required for this step.'
+        : `Required: upload at least ${minPhotos} photo(s) of the asset.`
+      : minPhotos
+        ? `Recommended: at least ${minPhotos} photo(s) of the asset.`
+        : 'Photos are optional here.'
+    : null;
+
   return (
-    <fieldset className="full photo-upload">
-      <legend>
-        {overriding ? (
-          'Photo proof (override)'
-        ) : (
-          <>
-            Photo proof ({matching}
-            {minPhotos ? ` of at least ${minPhotos}` : ''})
-          </>
-        )}
-      </legend>
-      {rule ? (
-        <p className="muted photo-hint">
-          {rule.required
-            ? overriding
-              ? 'Photos are required for this step.'
-              : `Required: upload at least ${minPhotos} photo(s) of the asset.`
-            : minPhotos
-              ? `Recommended: at least ${minPhotos} photo(s) of the asset.`
-              : 'Photos are optional here.'}{' '}
-          Date, time and your name are added automatically.
-        </p>
-      ) : null}
+    <section className="full photo-upload">
+      <div className="photo-upload-head">
+        <div>
+          <h4>{overriding ? 'Photo proof (override)' : 'Photo proof'}</h4>
+          {requirement ? (
+            <p className="muted photo-hint">
+              {requirement} Date, time and your name are added automatically.
+            </p>
+          ) : null}
+        </div>
+        {!overriding && minPhotos ? (
+          <span className={`photo-count${matching >= minPhotos ? ' is-ready' : ''}`}>
+            {matching} of {minPhotos}
+          </span>
+        ) : !overriding ? (
+          <span className="photo-count">{matching} added</span>
+        ) : null}
+      </div>
       {error ? <div className="alert error">{error}</div> : null}
       {rule?.required ? (
-        <label className="photo-override-toggle">
-          <input type="checkbox" checked={overriding} onChange={(e) => setOverride(e.target.checked)} />I cannot provide the
-          photos (override)
+        <label className={`photo-override-toggle${overriding ? ' is-on' : ''}`}>
+          <input type="checkbox" checked={overriding} onChange={(e) => setOverride(e.target.checked)} />
+          <span>
+            <strong>I cannot provide the photos (override)</strong>
+            <small>Use this only when the photographs cannot be taken. A reason is required.</small>
+          </span>
         </label>
       ) : null}
       {overriding ? (
@@ -260,7 +268,7 @@ export function ConditionCheckField({
           <label>
             Reason the photos cannot be provided
             <textarea
-              rows={2}
+              rows={3}
               maxLength={500}
               value={draft.override ?? ''}
               aria-invalid={!draft.override?.trim()}
@@ -287,12 +295,12 @@ export function ConditionCheckField({
           <IconUpload />
         </span>
         <strong>Drag photos here</strong>
-        <span className="muted">or</span>
+        <span className="muted">or choose files from this computer</span>
         <button type="button" className="btn primary compact" onClick={() => pickRef.current?.click()}>
           Choose photos
         </button>
         <small className="muted">
-          Any image format (JPG, PNG, WEBP, HEIC, GIF, BMP, TIFF…). Up to {MAX_SHOTS} photos, 10 MB each.
+          JPG, PNG, WEBP, HEIC and other image formats. Up to {MAX_SHOTS} photos, 10 MB each.
         </small>
         <input
           ref={pickRef}
@@ -308,7 +316,16 @@ export function ConditionCheckField({
         />
       </div>
       )}
-      {!overriding && suggested.length ? <p className="muted photo-hint">Suggested views: {suggested.join(', ')}.</p> : null}
+      {!overriding && suggested.length ? (
+        <div className="photo-suggested">
+          <span>Suggested views</span>
+          <ul>
+            {suggested.map((label) => (
+              <li key={label}>{label}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {draft.shots.length ? (
         <ul className="photo-list">
           {draft.shots.map((s) => (
@@ -352,7 +369,7 @@ export function ConditionCheckField({
           </select>
         </label>
       ) : null}
-    </fieldset>
+    </section>
   );
 }
 

@@ -193,7 +193,7 @@ export default function Software() {
           </p>
         </div>
         <div className="table-scroll">
-          <table className="assets-table">
+          <table className="software-table">
             <thead>
               <tr>
                 <th>Product</th>

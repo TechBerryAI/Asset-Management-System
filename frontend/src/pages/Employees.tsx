@@ -690,9 +690,8 @@ export default function Employees() {
             <p className="confirm-kicker">Asset Management</p>
             <h3 id="employee-delete-title">Remove employee</h3>
             <p>
-              Remove <strong>{pendingDelete.name}</strong> ({pendingDelete.employee_code}) from Asset
-              Management? Use this for a record added by mistake. An employee who has held assets is
-              kept as Inactive so asset history and reports still show who had what.
+              Remove <strong>{pendingDelete.name}</strong> ({pendingDelete.employee_code}) from the
+              employee register? Past assignments stay in asset history and reports.
             </p>
             <div className="form-actions">
               <button type="button" className="btn" disabled={deleting} onClick={() => setPendingDelete(null)}>

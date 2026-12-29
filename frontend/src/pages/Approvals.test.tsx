@@ -218,6 +218,8 @@ describe('Approval detail', () => {
     await user.selectOptions(await within(dialog).findByRole('combobox'), '7');
     await user.type(within(dialog).getByRole('textbox'), 'Rahul is travelling');
     await user.click(within(dialog).getByRole('button', { name: 'Add approver' }));
+    expect(await screen.findByText('Approver added to this step.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 

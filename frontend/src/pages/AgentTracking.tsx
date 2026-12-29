@@ -7,7 +7,7 @@ import PageHeader from '../components/PageHeader';
 import SearchBar from '../components/SearchBar';
 import StatusBadge from '../components/StatusBadge';
 import TableRowLink from '../components/TableRowLink';
-import { formatDisplayDateTime } from '../format';
+import { formatBrandModel, formatDisplayDateTime } from '../format';
 import { matchesSearch } from '../search';
 import { useSilentRefresh } from '../refresh/useSilentRefresh';
 import { useNotice } from '../notice/NoticeContext';
@@ -225,7 +225,7 @@ export default function AgentTracking() {
         </div>
 
         <div className="table-scroll">
-          <table>
+          <table className="agent-table">
             <thead>
               <tr>
                 <th>Asset ID</th>
